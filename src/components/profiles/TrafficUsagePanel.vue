@@ -322,7 +322,7 @@
                     {{ t('profiles.traffic.noAccountDesc') }}
                 </p>
                 <label class="block text-xs text-gray-600 dark:text-gray-300">
-                    总额度（GB，0 = 不限量）
+                    {{ t('profiles.traffic.quotaLabel') }}
                     <input v-model="totalGiB" type="number" min="0" step="0.1" class="mt-1 w-full rounded-md border border-gray-300 bg-white px-2.5 py-2 text-sm dark:border-white/10 dark:bg-gray-900 dark:text-white" />
                 </label>
                 <button type="button" :disabled="saving" @click="saveAccount" class="rounded-md bg-sky-700 px-3 py-2 text-sm font-medium text-white hover:bg-sky-800 disabled:opacity-50">
