@@ -114,6 +114,8 @@
         notice.value = '';
         try {
             await api.del(`/api/traffic/agents/${encodeURIComponent(source.agentId)}`);
+            generatedConfig.value = '';
+            generatedInstallCommand.value = '';
             notice.value = t('profiles.traffic.agentDisabled', { name: source.agentName });
             await refresh();
         } catch (err) {
