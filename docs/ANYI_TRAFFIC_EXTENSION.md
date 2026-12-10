@@ -29,8 +29,8 @@
 - Profile internal `id` is the account key; `customId` and `linkId` remain public-link identifiers only.
 - One Profile account has one total quota. Multiple Agent sources add their upload/download usage to that same quota.
 - `total_bytes = 0` means unlimited; `Profile.expiresAt` remains the expiry authority.
-- Managed and external UserInfo modes do not mix. Managed mode uses only Agent reports.
-- Agent reports are cumulative snapshots with monotonically increasing sequence numbers. Report-ledger primary keys make retries idempotent.
+- Managed and external UserInfo modes do not mix. Managed mode uses only Agent reports; external airport subscription usage is not included. Do not enable a managed account for a mixed group unless all traffic sources are measured by registered Agents.
+- Agent reports are cumulative snapshots with monotonically increasing sequence numbers. The Agent row stores the latest sequence and payload hash, making retries idempotent without an unbounded report history table.
 - Offline Agents keep the latest trusted usage snapshot.
 - No automatic expiry reset or usage reset is implemented.
 
