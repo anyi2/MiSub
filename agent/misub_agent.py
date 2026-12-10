@@ -391,8 +391,15 @@ def main():
     parser.add_argument("--once", action="store_true")
     args = parser.parse_args()
 
-    config = read_json(args.config)
-    validate_config(config)
+    try:
+        config = read_json(args.config)
+        validate_config(config)
+    except Exception as error:
+        print(
+            "Agent configuration is invalid or unreadable: " + type(error).__name__,
+            file=sys.stderr,
+        )
+        return 2
 
     if args.check:
         resolve_source_emails(config)
@@ -417,7 +424,15 @@ def main():
     if not state_path.exists():
         print("Agent state is missing. Refusing to initialize from zero.", file=sys.stderr)
         return 2
-    state = read_json(state_path)
+    try:
+        state = read_json(state_path)
+    except Exception as error:
+        print(
+            "Agent state is corrupt or unreadable; refusing to reset counters: " + type(error).__name__,
+            file=sys.stderr,
+        )
+        return 2
+
     if state.get("version") != 1 or not isinstance(state.get("sources"), dict):
         print("Agent state is invalid. Refusing to overwrite it.", file=sys.stderr)
         return 2
