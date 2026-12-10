@@ -358,6 +358,9 @@
                 {{ t('profiles.traffic.trafficScopeWarning') }}
             </p>
             <p class="text-xs text-gray-500">
+                {{ t('profiles.traffic.quotaEnforcementWarning') }}
+            </p>
+            <p class="text-xs text-gray-500">
                 {{ t('profiles.traffic.expiryFootnote') }}
             </p>
         </div>
