@@ -56,7 +56,7 @@ def strip_json_comments(text):
             output.append(char)
             if escaped:
                 escaped = False
-            elif char == "\\\\":
+            elif char == "\\":
                 escaped = True
             elif char == '"':
                 in_string = False
@@ -71,7 +71,7 @@ def strip_json_comments(text):
 
         if char == "/" and next_char == "/":
             index += 2
-            while index < len(text) and text[index] not in "\\r\\n":
+            while index < len(text) and text[index] not in "\r\n":
                 index += 1
             continue
 
@@ -80,7 +80,7 @@ def strip_json_comments(text):
             while index + 1 < len(text) and not (
                 text[index] == "*" and text[index + 1] == "/"
             ):
-                if text[index] in "\\r\\n":
+                if text[index] in "\r\n":
                     output.append(text[index])
                 index += 1
             if index + 1 >= len(text):
