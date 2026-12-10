@@ -52,6 +52,10 @@ jobs:
         if: ${{ always() && steps.install-deps.outcome == 'success' }}
         run: npm run build
 
+      - name: Validate Agent installer shell syntax
+        if: ${{ always() && steps.setup-python.outcome == 'success' }}
+        run: bash -n agent/install.sh
+
       - name: Compile Agent
         if: ${{ always() && steps.setup-python.outcome == 'success' }}
         run: python -m py_compile agent/misub_agent.py
