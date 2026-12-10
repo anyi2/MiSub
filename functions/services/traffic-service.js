@@ -98,7 +98,7 @@ export async function getTrafficAccountForProfile(env, profileId) {
                 COUNT(u.source_id) AS reported_sources,
                 MAX(u.reported_at) AS last_reported_at
              FROM traffic_sources s
-             INNER JOIN traffic_agents a ON a.id = s.agent_id AND a.enabled = 1
+             INNER JOIN traffic_agents a ON a.id = s.agent_id
              LEFT JOIN traffic_usage u
                ON u.agent_id = s.agent_id AND u.source_id = s.id
              WHERE s.account_id = ? AND s.enabled = 1`
@@ -170,8 +170,10 @@ export async function getTrafficAccountDetails(env, profileId) {
         sequence: row.sequence == null ? null : safeDbInteger(row.sequence),
     }));
 
-    const activeSources = sources.filter((source) => source.sourceEnabled && source.agentEnabled);
-    const reportedSources = activeSources.filter((source) => source.reportedAt);
+    // Revoking an Agent disables future reports but does not erase its last trusted usage.
+    const includedSources = sources.filter((source) => source.sourceEnabled);
+    const reportedSources = includedSources.filter((source) => source.reportedAt);
+    const activeSources = includedSources.filter((source) => source.agentEnabled);
     const uploadBytes = reportedSources.reduce((sum, source) => sum + (source.uploadBytes || 0), 0);
     const downloadBytes = reportedSources.reduce((sum, source) => sum + (source.downloadBytes || 0), 0);
     const lastSeenAt =
@@ -194,7 +196,7 @@ export async function getTrafficAccountDetails(env, profileId) {
                 ? Math.max(0, safeDbInteger(account.total_bytes) - uploadBytes - downloadBytes)
                 : null,
         reportedSources: reportedSources.length,
-        sourceCount: activeSources.length,
+        sourceCount: includedSources.length,
         agentCount: new Set(activeSources.map((source) => source.agentId)).size,
         lastSeenAt,
         sources,
