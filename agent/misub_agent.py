@@ -42,9 +42,61 @@ def atomic_write_json(path, value):
             pass
 
 
+def strip_json_comments(text):
+    """Remove // and /* */ comments while preserving comment-like text in JSON strings."""
+    output = []
+    in_string = False
+    escaped = False
+    index = 0
+    while index < len(text):
+        char = text[index]
+        next_char = text[index + 1] if index + 1 < len(text) else ""
+
+        if in_string:
+            output.append(char)
+            if escaped:
+                escaped = False
+            elif char == "\\\\":
+                escaped = True
+            elif char == '"':
+                in_string = False
+            index += 1
+            continue
+
+        if char == '"':
+            in_string = True
+            output.append(char)
+            index += 1
+            continue
+
+        if char == "/" and next_char == "/":
+            index += 2
+            while index < len(text) and text[index] not in "\\r\\n":
+                index += 1
+            continue
+
+        if char == "/" and next_char == "*":
+            index += 2
+            while index + 1 < len(text) and not (
+                text[index] == "*" and text[index + 1] == "/"
+            ):
+                if text[index] in "\\r\\n":
+                    output.append(text[index])
+                index += 1
+            if index + 1 >= len(text):
+                raise ValueError("Unterminated JSONC block comment.")
+            index += 2
+            continue
+
+        output.append(char)
+        index += 1
+
+    return "".join(output)
+
+
 def read_json(path):
-    with open(path, "r", encoding="utf-8") as stream:
-        return json.load(stream)
+    with open(path, "r", encoding="utf-8-sig") as stream:
+        return json.loads(strip_json_comments(stream.read()))
 
 
 def validate_config(config):
