@@ -2,6 +2,7 @@
     import { computed } from 'vue';
     import { useI18n } from '../../i18n/index.js';
     import Switch from '../ui/Switch.vue';
+    import TrafficUsagePanel from './TrafficUsagePanel.vue';
 
     const { t } = useI18n();
 
@@ -248,6 +249,8 @@
                 </button>
             </div>
         </div>
+
+        <TrafficUsagePanel v-if="!isSorting" :profile="profile" />
 
         <div
             class="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-gray-100 pt-3 dark:border-white/10"

@@ -110,6 +110,12 @@ export async function handleApiRequest(request, env, context = null) {
         return await handleExternalApiRequest(request, env);
     }
 
+    // Anyi traffic Agent endpoint: authenticated only by its dedicated bearer token.
+    if (path === '/traffic/v1/report') {
+        const { handleTrafficAgentReport } = await import('./traffic/traffic-agent-handler.js');
+        return await handleTrafficAgentReport(request, env);
+    }
+
     // [新增] 数据存储迁移接口 (KV -> D1)
     if (path === '/migrate_to_d1') {
         if (request.method !== 'POST') {
@@ -332,6 +338,12 @@ export async function handleApiRequest(request, env, context = null) {
 
     if (!(await authMiddleware(request, env))) {
         return createJsonResponse({ error: 'Unauthorized' }, 401);
+    }
+
+    // Anyi traffic administration inherits the normal MiSub administrator session.
+    if (path === '/traffic/accounts' || path.startsWith('/traffic/')) {
+        const { handleTrafficAdminRequest } = await import('./traffic/traffic-admin-handler.js');
+        return await handleTrafficAdminRequest(request, env);
     }
 
     // Auth-only route for client management (POST, DELETE, etc.)

@@ -1,5 +1,9 @@
 import { StorageFactory } from '../../storage-adapter.js';
 import {
+    buildTrafficUserInfoHeader,
+    getTrafficAccountForProfile,
+} from '../../services/traffic-service.js';
+import {
     migrateConfigSettings,
     formatBytes,
     migrateProfileIds,
@@ -189,7 +193,24 @@ function mergeSubscriptionUserInfo(context, subscriptions) {
     );
 }
 
-function buildUserInfoHeaderFromSubscriptions(context, subscriptions, profileExpiresAt = '') {
+function buildUserInfoHeaderFromSubscriptions(
+    context,
+    subscriptions,
+    profileExpiresAt = '',
+    managedTrafficInfo = null
+) {
+    if (managedTrafficInfo?.managed) {
+        const parsedExpiry = profileExpiresAt
+            ? Math.floor(new Date(profileExpiresAt).getTime() / 1000)
+            : 0;
+        return buildTrafficUserInfoHeader({
+            uploadBytes: managedTrafficInfo.uploadBytes,
+            downloadBytes: managedTrafficInfo.downloadBytes,
+            totalBytes: managedTrafficInfo.totalBytes,
+            expire: Number.isFinite(parsedExpiry) && parsedExpiry > 0 ? parsedExpiry : 0,
+        });
+    }
+
     const totalUserInfo = mergeSubscriptionUserInfo(context, subscriptions);
 
     const profileExpireTimestamp = profileExpiresAt
@@ -692,6 +713,7 @@ export async function handleMisubRequest(context) {
     const DEFAULT_EXPIRED_NODE = `trojan://00000000-0000-0000-0000-000000000000@127.0.0.1:443#${encodeURIComponent('您的订阅已到期')}`;
 
     let currentProfile = null;
+    let managedTrafficInfo = null;
     let isExternalMode = false;
     let useBuiltin = true;
     let shouldSkipCertificateVerify = false;
@@ -729,6 +751,14 @@ export async function handleMisubRequest(context) {
         initEngineFlags(currentProfile);
         const profile = currentProfile;
         if (profile && profile.enabled) {
+            try {
+                managedTrafficInfo = await getTrafficAccountForProfile(env, profile.id);
+            } catch (error) {
+                // Traffic tables are an opt-in migration. A missing/unavailable extension
+                // must not break ordinary upstream subscriptions or node delivery.
+                console.warn('[Traffic] Managed account lookup unavailable; preserving legacy mode.');
+                managedTrafficInfo = null;
+            }
             // Check if the profile has an expiration date and if it's expired
             if (profile.expiresAt) {
                 const expiryDate = new Date(profile.expiresAt);
@@ -891,6 +921,13 @@ export async function handleMisubRequest(context) {
         initEngineFlags(null);
     }
 
+    // Managed traffic accounts must not use a 302 converter redirect: the final
+    // client response is required to carry MiSub's Subscription-Userinfo header.
+    if (managedTrafficInfo?.managed) {
+        isExternalMode = false;
+        useBuiltin = true;
+    }
+
     // 使用统一的确定目标格式的方法（此方法中包含了处理各类客户端如 Surge 等对应版本的最新支持规则）
     let targetFormat = determineTargetFormat(userAgentHeader, url.searchParams);
 
@@ -911,7 +948,14 @@ export async function handleMisubRequest(context) {
         // 只有显式开启才注入伪节点：undefined / 缺失一律按关闭处理，
         // 避免老设置或异常数据导致关掉开关后仍出现「流量剩余 / 到期时间」。
         if (config.enableTrafficNode === true) {
-            const totalUserInfo = mergeSubscriptionUserInfo(context, targetMisubs);
+            const totalUserInfo = managedTrafficInfo?.managed
+                ? {
+                      upload: managedTrafficInfo.uploadBytes,
+                      download: managedTrafficInfo.downloadBytes,
+                      total: managedTrafficInfo.totalBytes,
+                      expire: 0,
+                  }
+                : mergeSubscriptionUserInfo(context, targetMisubs);
             const profileExpireTimestamp = currentProfile?.expiresAt
                 ? Math.floor(new Date(currentProfile.expiresAt).getTime() / 1000)
                 : 0;
@@ -919,14 +963,18 @@ export async function handleMisubRequest(context) {
                 profileExpireTimestamp > 0 ? profileExpireTimestamp : totalUserInfo.expire;
             const virtualNodes = [];
 
-            const totalRemainingBytes = targetMisubs.reduce((acc, sub) => {
-                const userInfo = sub?.enabled ? getCurrentRequestUserInfo(context, sub) : null;
-                if (userInfo && userInfo.total > 0) {
-                    const used = (userInfo.upload || 0) + (userInfo.download || 0);
-                    return acc + Math.max(0, userInfo.total - used);
-                }
-                return acc;
-            }, 0);
+            const totalRemainingBytes = managedTrafficInfo?.managed
+                ? totalUserInfo.total > 0
+                    ? Math.max(0, totalUserInfo.total - totalUserInfo.upload - totalUserInfo.download)
+                    : 0
+                : targetMisubs.reduce((acc, sub) => {
+                      const userInfo = sub?.enabled ? getCurrentRequestUserInfo(context, sub) : null;
+                      if (userInfo && userInfo.total > 0) {
+                          const used = (userInfo.upload || 0) + (userInfo.download || 0);
+                          return acc + Math.max(0, userInfo.total - used);
+                      }
+                      return acc;
+                  }, 0);
             if (totalRemainingBytes > 0) {
                 const fakeNodeName = `流量剩余 ≫ ${formatBytes(totalRemainingBytes)}`;
                 virtualNodes.push(
@@ -1218,7 +1266,9 @@ export async function handleMisubRequest(context) {
     console.log(`[MiSub Nodes] Count/Length: ${combinedNodeList ? combinedNodeList.length : 0}`);
 
     const domain = url.hostname;
-    const mergedExpireTimestamp = mergeSubscriptionUserInfo(context, targetMisubs).expire;
+    const mergedExpireTimestamp = managedTrafficInfo?.managed
+        ? 0
+        : mergeSubscriptionUserInfo(context, targetMisubs).expire;
     const expireTime = formatNotificationExpireTime(
         currentProfile?.expiresAt,
         mergedExpireTimestamp
@@ -1239,11 +1289,7 @@ export async function handleMisubRequest(context) {
     // 1. If 'nodes' format requested, return plain text nodes (DataSource for external converters)
     if (targetFormat === 'nodes') {
         const contentToReturn = isProfileExpired ? DEFAULT_EXPIRED_NODE + '\n' : combinedNodeList;
-        const userInfoHeader = buildUserInfoHeaderFromSubscriptions(
-            context,
-            targetMisubs,
-            currentProfile?.expiresAt
-        );
+        const userInfoHeader = buildUserInfoHeaderFromSubscriptions(context, targetMisubs, currentProfile?.expiresAt, managedTrafficInfo);
         const nodeHeaders = {
             'Content-Type': 'text/plain; charset=utf-8',
             'Cache-Control': 'no-store, no-cache',
@@ -1270,11 +1316,7 @@ export async function handleMisubRequest(context) {
             })
         ) {
             try {
-                const userInfoHeader = buildUserInfoHeaderFromSubscriptions(
-                    context,
-                    targetMisubs,
-                    currentProfile?.expiresAt
-                );
+                const userInfoHeader = buildUserInfoHeaderFromSubscriptions(context, targetMisubs, currentProfile?.expiresAt, managedTrafficInfo);
                 const builtinOptions = {
                     ...resolveBuiltinRequestOptions({
                         searchParams: url.searchParams,
@@ -1400,11 +1442,7 @@ export async function handleMisubRequest(context) {
         } else {
             contentToEncode = combinedNodeList;
         }
-        const userInfoHeader = buildUserInfoHeaderFromSubscriptions(
-            context,
-            targetMisubs,
-            currentProfile?.expiresAt
-        );
+        const userInfoHeader = buildUserInfoHeaderFromSubscriptions(context, targetMisubs, currentProfile?.expiresAt, managedTrafficInfo);
         const headers = {
             'Content-Disposition': buildContentDispositionHeader(subName),
             'Content-Type': 'text/plain; charset=utf-8',
@@ -1417,6 +1455,13 @@ export async function handleMisubRequest(context) {
         Object.entries(cacheHeaders).forEach(([key, value]) => {
             headers[key] = value;
         });
+        if (managedTrafficInfo?.managed) {
+            // Traffic metadata is per-request; never let an intermediary cache stale counters.
+            headers['Cache-Control'] = 'no-store, no-cache, must-revalidate';
+            headers['CDN-Cache-Control'] = 'no-store';
+            headers['Pragma'] = 'no-cache';
+            headers['Expires'] = '0';
+        }
 
         // [Deferred Logging] Log Success for Base64 (Direct Return)
         if (!url.searchParams.has('callback_token') && !shouldSkipLogging) {
@@ -1501,11 +1546,7 @@ export async function handleMisubRequest(context) {
 
     if (shouldUseBuiltin) {
         try {
-            const userInfoHeader = buildUserInfoHeaderFromSubscriptions(
-                context,
-                targetMisubs,
-                currentProfile?.expiresAt
-            );
+            const userInfoHeader = buildUserInfoHeaderFromSubscriptions(context, targetMisubs, currentProfile?.expiresAt, managedTrafficInfo);
 
             let {
                 content: finalContent,
@@ -1548,6 +1589,13 @@ export async function handleMisubRequest(context) {
 
             Object.entries(resultHeaders).forEach(([k, v]) => responseHeaders.set(k, v));
             Object.entries(cacheHeaders).forEach(([key, value]) => responseHeaders.set(key, value));
+            if (managedTrafficInfo?.managed) {
+                // Preserve the live Subscription-Userinfo value for managed traffic accounts.
+                responseHeaders.set('Cache-Control', 'no-store, no-cache, must-revalidate');
+                responseHeaders.set('CDN-Cache-Control', 'no-store');
+                responseHeaders.set('Pragma', 'no-cache');
+                responseHeaders.set('Expires', '0');
+            }
 
             if (!url.searchParams.has('callback_token') && !shouldSkipLogging) {
                 const clientIp =
@@ -1591,11 +1639,7 @@ export async function handleMisubRequest(context) {
         'Content-Type': 'text/plain; charset=utf-8',
         'Cache-Control': 'no-store, no-cache',
     };
-    const userInfoHeader = buildUserInfoHeaderFromSubscriptions(
-        context,
-        targetMisubs,
-        currentProfile?.expiresAt
-    );
+    const userInfoHeader = buildUserInfoHeaderFromSubscriptions(context, targetMisubs, currentProfile?.expiresAt, managedTrafficInfo);
     if (userInfoHeader) {
         base64Headers['Subscription-Userinfo'] = userInfoHeader;
         base64Headers['Profile-Update-Interval'] = String(config.UpdateInterval || 24);

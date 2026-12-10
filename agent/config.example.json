@@ -1,0 +1,18 @@
+{
+  "agent_id": "agent_id_from_misub",
+  "token": "one_time_agent_token_from_misub",
+  "report_url": "https://YOUR-MISUB-DOMAIN/api/traffic/v1/report",
+  "xray_binary": "/usr/local/bin/xray",
+  "xray_api": "127.0.0.1:10085",
+  "xray_service": "xray.service",
+  "xray_config_path": "/usr/local/etc/xray/config.json",
+  "poll_interval_seconds": 15,
+  "state_path": "/var/lib/misub-agent/state-agent_id_from_misub.json",
+  "sources": [
+    {
+      "source_id": "source_id_from_misub",
+      "inbound_port": 443,
+      "user_level": 1
+    }
+  ]
+}
