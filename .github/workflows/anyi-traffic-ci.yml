@@ -17,8 +17,28 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  validate:
-    name: Test, lint, build, and Agent checks
+  upstream-test-suite:
+    name: MiSub full unit test suite
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Run full unit test suite
+        run: npm run test:run
+
+  traffic-extension-validation:
+    name: Anyi traffic extension validation
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -32,34 +52,27 @@ jobs:
           cache: npm
 
       - name: Setup Python
-        id: setup-python
         uses: actions/setup-python@v5
         with:
           python-version: "3.12"
 
       - name: Install dependencies
-        id: install-deps
         run: npm ci
 
-      - name: Run unit tests
-        run: npm run test:run
+      - name: Run traffic service unit tests
+        run: npx vitest run tests/unit/traffic-service.test.js
 
       - name: Lint
-        if: ${{ always() && steps.install-deps.outcome == 'success' }}
         run: npm run lint
 
       - name: Build
-        if: ${{ always() && steps.install-deps.outcome == 'success' }}
         run: npm run build
 
       - name: Validate Agent installer shell syntax
-        if: ${{ always() && steps.setup-python.outcome == 'success' }}
         run: bash -n agent/install.sh
 
       - name: Compile Agent
-        if: ${{ always() && steps.setup-python.outcome == 'success' }}
         run: python -m py_compile agent/misub_agent.py
 
       - name: Test Agent state and JSONC parsing
-        if: ${{ always() && steps.setup-python.outcome == 'success' }}
         run: python -m unittest discover -s tests/agent -v
