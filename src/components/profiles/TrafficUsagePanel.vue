@@ -1,5 +1,5 @@
 <script setup>
-    import { computed, ref, watch } from 'vue';
+    import { computed, onUnmounted, ref, watch } from 'vue';
     import { api } from '../../lib/http.js';
     import { useI18n } from '../../i18n/index.js';
 
@@ -22,6 +22,7 @@
     const generatedConfig = ref('');
     const generatedInstallCommand = ref('');
     const notice = ref('');
+    let refreshTimer = null;
 
     const progress = computed(() => {
         if (!account.value || !account.value.totalBytes) return 0;
@@ -55,6 +56,7 @@
     };
 
     async function refresh() {
+        if (loading.value) return;
         loading.value = true;
         error.value = '';
         try {
@@ -76,7 +78,15 @@
 
     function handleToggle(event) {
         isOpen.value = Boolean(event?.target?.open);
-        if (isOpen.value && !loaded.value) refresh();
+        if (isOpen.value) {
+            if (!loaded.value) refresh();
+            if (refreshTimer === null) {
+                refreshTimer = window.setInterval(refresh, 60_000);
+            }
+        } else if (refreshTimer !== null) {
+            window.clearInterval(refreshTimer);
+            refreshTimer = null;
+        }
     }
 
     async function saveAccount() {
@@ -226,6 +236,10 @@
             if (isOpen.value) refresh();
         }
     );
+
+    onUnmounted(() => {
+        if (refreshTimer !== null) window.clearInterval(refreshTimer);
+    });
 </script>
 
 <template>
