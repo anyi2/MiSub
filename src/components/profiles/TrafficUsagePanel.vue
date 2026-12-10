@@ -103,6 +103,21 @@
         }
     }
 
+    async function disableAgent(source) {
+        if (!source?.agentId || !window.confirm(`确定停用 Agent「${source.agentName}」吗？该 Agent 的 Token 将立即失效。`)) {
+            return;
+        }
+        error.value = '';
+        notice.value = '';
+        try {
+            await api.del(`/api/traffic/agents/${encodeURIComponent(source.agentId)}`);
+            notice.value = `Agent「${source.agentName}」已停用，历史流量记录保留。`;
+            await refresh();
+        } catch (err) {
+            error.value = err?.message || '停用 Agent 失败';
+        }
+    }
+
     async function createAgent() {
         if (!account.value?.id) {
             error.value = '请先创建流量账户。';
@@ -265,11 +280,21 @@
                             <strong class="block truncate text-gray-800 dark:text-gray-100">{{ source.sourceLabel }}</strong>
                             <span class="text-gray-500">{{ source.agentName }} · {{ source.adapterType }}</span>
                         </div>
-                        <div class="text-right">
-                            <span :class="sourceStatus(source) === '在线' ? 'text-emerald-600 dark:text-emerald-400' : 'text-amber-600 dark:text-amber-400'">
-                                {{ sourceStatus(source) }}
-                            </span>
-                            <span class="block text-gray-500">{{ formatDate(source.lastSeenAt) }}</span>
+                        <div class="flex items-center gap-2 text-right">
+                            <div>
+                                <span :class="sourceStatus(source) === '在线' ? 'text-emerald-600 dark:text-emerald-400' : 'text-amber-600 dark:text-amber-400'">
+                                    {{ sourceStatus(source) }}
+                                </span>
+                                <span class="block text-gray-500">{{ formatDate(source.lastSeenAt) }}</span>
+                            </div>
+                            <button
+                                v-if="source.agentEnabled"
+                                type="button"
+                                @click="disableAgent(source)"
+                                class="rounded border border-red-300 px-2 py-1 text-xs text-red-700 hover:bg-red-50 dark:border-red-400/30 dark:text-red-300 dark:hover:bg-red-500/10"
+                            >
+                                停用
+                            </button>
                         </div>
                     </div>
                 </div>
