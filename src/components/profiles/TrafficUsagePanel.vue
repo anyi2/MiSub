@@ -65,11 +65,12 @@
             if (account.value) {
                 totalGiB.value = String(Number(account.value.totalBytes || 0) / (1024 ** 3));
             }
+            loaded.value = true;
         } catch (err) {
             error.value = err?.message || t('profiles.traffic.readFailed');
+            loaded.value = false;
         } finally {
             loading.value = false;
-            loaded.value = true;
         }
     }
 
