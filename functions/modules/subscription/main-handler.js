@@ -228,7 +228,7 @@ function buildUserInfoHeaderFromSubscriptions(
                   : 0,
     };
 
-    return safeUserInfo.total > 0
+    return safeUserInfo.total > 0 || safeUserInfo.expire > 0
         ? `upload=${safeUserInfo.upload}; download=${safeUserInfo.download}; total=${safeUserInfo.total}; expire=${safeUserInfo.expire}`
         : null;
 }
@@ -948,7 +948,14 @@ export async function handleMisubRequest(context) {
         // 只有显式开启才注入伪节点：undefined / 缺失一律按关闭处理，
         // 避免老设置或异常数据导致关掉开关后仍出现「流量剩余 / 到期时间」。
         if (config.enableTrafficNode === true) {
-            const totalUserInfo = mergeSubscriptionUserInfo(context, targetMisubs);
+            const totalUserInfo = managedTrafficInfo?.managed
+                ? {
+                      upload: managedTrafficInfo.uploadBytes,
+                      download: managedTrafficInfo.downloadBytes,
+                      total: managedTrafficInfo.totalBytes,
+                      expire: 0,
+                  }
+                : mergeSubscriptionUserInfo(context, targetMisubs);
             const profileExpireTimestamp = currentProfile?.expiresAt
                 ? Math.floor(new Date(currentProfile.expiresAt).getTime() / 1000)
                 : 0;
@@ -956,14 +963,18 @@ export async function handleMisubRequest(context) {
                 profileExpireTimestamp > 0 ? profileExpireTimestamp : totalUserInfo.expire;
             const virtualNodes = [];
 
-            const totalRemainingBytes = targetMisubs.reduce((acc, sub) => {
-                const userInfo = sub?.enabled ? getCurrentRequestUserInfo(context, sub) : null;
-                if (userInfo && userInfo.total > 0) {
-                    const used = (userInfo.upload || 0) + (userInfo.download || 0);
-                    return acc + Math.max(0, userInfo.total - used);
-                }
-                return acc;
-            }, 0);
+            const totalRemainingBytes = managedTrafficInfo?.managed
+                ? totalUserInfo.total > 0
+                    ? Math.max(0, totalUserInfo.total - totalUserInfo.upload - totalUserInfo.download)
+                    : 0
+                : targetMisubs.reduce((acc, sub) => {
+                      const userInfo = sub?.enabled ? getCurrentRequestUserInfo(context, sub) : null;
+                      if (userInfo && userInfo.total > 0) {
+                          const used = (userInfo.upload || 0) + (userInfo.download || 0);
+                          return acc + Math.max(0, userInfo.total - used);
+                      }
+                      return acc;
+                  }, 0);
             if (totalRemainingBytes > 0) {
                 const fakeNodeName = `流量剩余 ≫ ${formatBytes(totalRemainingBytes)}`;
                 virtualNodes.push(
