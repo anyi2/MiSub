@@ -16,6 +16,7 @@ CREATE TABLE IF NOT EXISTS traffic_agents (
     token_hash TEXT NOT NULL,
     enabled INTEGER NOT NULL DEFAULT 1 CHECK (enabled IN (0, 1)),
     last_sequence INTEGER NOT NULL DEFAULT 0 CHECK (last_sequence >= 0),
+    last_payload_hash TEXT,
     last_seen_at TEXT,
     created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
@@ -50,14 +51,4 @@ CREATE TABLE IF NOT EXISTS traffic_usage (
 CREATE INDEX IF NOT EXISTS idx_traffic_usage_source
     ON traffic_usage(source_id);
 
--- Report ledger makes retries idempotent. The Agent sequence is global and monotonic.
-CREATE TABLE IF NOT EXISTS traffic_agent_reports (
-    agent_id TEXT NOT NULL,
-    sequence INTEGER NOT NULL CHECK (sequence >= 0),
-    payload_hash TEXT NOT NULL,
-    reported_at TEXT NOT NULL,
-    PRIMARY KEY (agent_id, sequence)
-);
-
-CREATE INDEX IF NOT EXISTS idx_traffic_reports_time
-    ON traffic_agent_reports(reported_at);
+-- Last sequence + payload hash on traffic_agents provides retry idempotency without an unbounded report log.
