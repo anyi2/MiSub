@@ -34,6 +34,15 @@ class JsoncParserTests(unittest.TestCase):
 
 
 class CounterPersistenceTests(unittest.TestCase):
+    def test_initial_state_is_bound_to_agent_identity(self):
+        state = misub_agent.initial_state({
+            "agent_id": "agent-one",
+            "sources": [{"source_id": "source-one"}],
+        })
+        self.assertEqual(state["agent_id"], "agent-one")
+        self.assertEqual(state["sequence"], 0)
+        self.assertIn("source-one", state["sources"])
+
     def test_initial_baseline_does_not_charge_pre_agent_traffic(self):
         config = {"sources": [{"source_id": "source-a"}]}
         state = {
