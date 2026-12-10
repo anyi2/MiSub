@@ -64,9 +64,9 @@
                 `/api/traffic/accounts?profileId=${encodeURIComponent(props.profile.id)}`
             );
             account.value = result?.account || null;
-            if (account.value) {
-                totalGiB.value = String(Number(account.value.totalBytes || 0) / (1024 ** 3));
-            }
+            totalGiB.value = account.value
+                ? String(Number(account.value.totalBytes || 0) / (1024 ** 3))
+                : '';
             loaded.value = true;
         } catch (err) {
             error.value = err?.message || t('profiles.traffic.readFailed');
@@ -231,6 +231,7 @@
         () => props.profile.id,
         () => {
             account.value = null;
+            totalGiB.value = '';
             loaded.value = false;
             error.value = '';
             if (isOpen.value) refresh();
