@@ -162,7 +162,12 @@ export async function handleTrafficAgentReport(request, env) {
                 .prepare(
                     `INSERT INTO traffic_usage
                         (agent_id, source_id, upload_bytes, download_bytes, sequence, reported_at)
-                     VALUES (?, ?, ?, ?, ?, ?)
+                     SELECT ?, ?, ?, ?, ?, ?
+                     WHERE EXISTS (
+                         SELECT 1 FROM traffic_agents
+                         WHERE id = ? AND enabled = 1
+                           AND last_sequence = ? AND last_payload_hash = ?
+                     )
                      ON CONFLICT(agent_id, source_id) DO UPDATE SET
                         upload_bytes = excluded.upload_bytes,
                         download_bytes = excluded.download_bytes,
@@ -176,7 +181,10 @@ export async function handleTrafficAgentReport(request, env) {
                     source.uploadBytes,
                     source.downloadBytes,
                     sequence,
-                    receivedAt
+                    receivedAt,
+                    agentId,
+                    sequence,
+                    payloadHash
                 )
         ),
     ];
