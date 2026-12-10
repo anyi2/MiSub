@@ -107,6 +107,9 @@ def validate_config(config):
         raise ValueError("report_url must use HTTPS.")
     if config["xray_api"] not in ("127.0.0.1:10085", "localhost:10085"):
         raise ValueError("StatsService must remain bound to 127.0.0.1:10085.")
+    service = config.get("xray_service", "xray.service")
+    if not isinstance(service, str) or not service or len(service) > 100:
+        raise ValueError("xray_service must be a valid systemd unit name.")
     sources = config.get("sources")
     if not isinstance(sources, list) or not 1 <= len(sources) <= 50:
         raise ValueError("sources must contain 1 to 50 entries.")
@@ -202,7 +205,7 @@ def read_xray_process_identity(config):
         pid = int(result.stdout.strip())
         if pid <= 0:
             return None
-        stat_text = Path("/proc") .joinpath(str(pid), "stat").read_text(encoding="utf-8")
+        stat_text = Path("/proc", str(pid), "stat").read_text(encoding="utf-8")
         close_paren = stat_text.rfind(")")
         if close_paren < 0:
             return None
