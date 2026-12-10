@@ -1,4 +1,5 @@
 import json
+import sqlite3
 import sys
 import tempfile
 import unittest
@@ -138,6 +139,119 @@ class CounterPersistenceTests(unittest.TestCase):
             config["xray_config_path"] = str(path)
             resolved = misub_agent.resolve_source_emails(config)
         self.assertEqual(resolved, {"source-test": "private@xray.invalid"})
+
+
+
+
+class TrafficMigrationTests(unittest.TestCase):
+    def setUp(self):
+        self.db = sqlite3.connect(":memory:")
+        migration_path = REPOSITORY_ROOT / "migrations" / "traffic" / "0001_traffic_accounts.sql"
+        self.db.executescript(migration_path.read_text(encoding="utf-8"))
+        self.db.execute(
+            "INSERT INTO traffic_accounts (id, profile_id, total_bytes) VALUES (?, ?, ?)",
+            ("account-a", "profile-a", 1024),
+        )
+        self.db.execute(
+            "INSERT INTO traffic_agents (id, name, adapter_type, token_hash) VALUES (?, ?, ?, ?)",
+            ("agent-a", "ShanDun-De", "xray", "hash-a"),
+        )
+        self.db.execute(
+            "INSERT INTO traffic_sources (id, agent_id, account_id, label) VALUES (?, ?, ?, ?)",
+            ("source-a", "agent-a", "account-a", "VLESS 443"),
+        )
+
+    def tearDown(self):
+        self.db.close()
+
+    def report(self, sequence, upload, download, payload_hash):
+        received_at = f"2026-12-10T00:00:{sequence:02d}Z"
+        self.db.execute(
+            """
+            UPDATE traffic_agents
+            SET last_sequence = ?, last_payload_hash = ?, last_seen_at = ?, updated_at = ?
+            WHERE id = ? AND enabled = 1 AND last_sequence < ?
+            """,
+            (sequence, payload_hash, received_at, received_at, "agent-a", sequence),
+        )
+        self.db.execute(
+            """
+            INSERT INTO traffic_usage
+                (agent_id, source_id, upload_bytes, download_bytes, sequence, reported_at)
+            SELECT ?, ?, ?, ?, ?, ?
+            WHERE EXISTS (
+                SELECT 1 FROM traffic_agents
+                WHERE id = ? AND enabled = 1
+                  AND last_sequence = ? AND last_payload_hash = ?
+            )
+            ON CONFLICT(agent_id, source_id) DO UPDATE SET
+                upload_bytes = excluded.upload_bytes,
+                download_bytes = excluded.download_bytes,
+                sequence = excluded.sequence,
+                reported_at = excluded.reported_at
+            WHERE excluded.sequence > traffic_usage.sequence
+            """,
+            (
+                "agent-a", "source-a", upload, download, sequence, received_at,
+                "agent-a", sequence, payload_hash,
+            ),
+        )
+        self.db.commit()
+
+    def usage(self):
+        return self.db.execute(
+            "SELECT upload_bytes, download_bytes, sequence FROM traffic_usage"
+        ).fetchone()
+
+    def test_migration_is_repeatable(self):
+        migration_path = REPOSITORY_ROOT / "migrations" / "traffic" / "0001_traffic_accounts.sql"
+        self.db.executescript(migration_path.read_text(encoding="utf-8"))
+        self.assertIsNotNone(
+            self.db.execute(
+                "SELECT name FROM sqlite_master WHERE type='table' AND name='traffic_usage'"
+            ).fetchone()
+        )
+
+    def test_cumulative_report_upsert_is_monotonic_and_idempotent(self):
+        self.report(1, 100, 200, "payload-1")
+        self.assertEqual(self.usage(), (100, 200, 1))
+        # Same sequence (network retry) cannot overwrite the accepted snapshot.
+        self.report(1, 999, 999, "payload-1")
+        self.assertEqual(self.usage(), (100, 200, 1))
+        # Older sequence also cannot overwrite.
+        self.report(0, 1, 1, "payload-0")
+        self.assertEqual(self.usage(), (100, 200, 1))
+        self.report(2, 300, 400, "payload-2")
+        self.assertEqual(self.usage(), (300, 400, 2))
+
+    def test_revoked_agent_cannot_write_new_usage_but_history_remains(self):
+        self.report(1, 100, 200, "payload-1")
+        self.db.execute("UPDATE traffic_agents SET enabled=0 WHERE id='agent-a'")
+        self.report(2, 300, 400, "payload-2")
+        self.assertEqual(self.usage(), (100, 200, 1))
+        # Last trusted usage is still part of the Profile's total even after revocation.
+        totals = self.db.execute(
+            """
+            SELECT SUM(u.upload_bytes), SUM(u.download_bytes)
+            FROM traffic_sources s
+            JOIN traffic_agents a ON a.id=s.agent_id
+            JOIN traffic_usage u ON u.agent_id=s.agent_id AND u.source_id=s.id
+            WHERE s.account_id='account-a' AND s.enabled=1
+            """
+        ).fetchone()
+        self.assertEqual(totals, (100, 200))
+
+    def test_active_agent_names_are_case_insensitively_unique(self):
+        with self.assertRaises(sqlite3.IntegrityError):
+            self.db.execute(
+                "INSERT INTO traffic_agents (id, name, adapter_type, token_hash) VALUES (?, ?, ?, ?)",
+                ("agent-b", "shandun-de", "xray", "hash-b"),
+            )
+        self.db.execute("UPDATE traffic_agents SET enabled=0 WHERE id='agent-a'")
+        self.db.execute(
+            "INSERT INTO traffic_agents (id, name, adapter_type, token_hash) VALUES (?, ?, ?, ?)",
+            ("agent-b", "shandun-de", "xray", "hash-b"),
+        )
 
 
 if __name__ == "__main__":
