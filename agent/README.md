@@ -42,7 +42,7 @@ journalctl -u misub-agent -n 100 --no-pager
 systemctl restart misub-agent
 ```
 
-Do not delete the state file while the Agent is in service. Back it up before replacing the VPS. A missing state is a hard stop by design. If the state cannot be recovered, disable the old Agent and create a fresh Agent identity; the new identity receives its own state file while the old D1 usage remains counted.
+Do not delete the state file while the Agent is in service. Back it up before replacing the VPS. A missing state is a hard stop by design. The installer also refuses to recreate state for an Agent identity already present in the installed config. Restore the original state, or disable the old Agent and create a fresh Agent identity; the new identity receives its own state file while the old D1 usage remains counted.
 
 ## Limitations
 
