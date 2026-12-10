@@ -3,6 +3,7 @@ import sqlite3
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 from pathlib import Path
 
 REPOSITORY_ROOT = Path(__file__).resolve().parents[2]
@@ -83,6 +84,23 @@ class CounterPersistenceTests(unittest.TestCase):
         raw, total = misub_agent.add_counter_delta(200, 17, 200)
         self.assertEqual(raw, 17)
         self.assertEqual(total, 217)
+
+    def test_xray_snapshot_retries_if_process_changes_during_query(self):
+        with patch.object(
+            misub_agent,
+            "read_xray_process_identity",
+            side_effect=["pid-old", "pid-new", "pid-new", "pid-new"],
+        ):
+            with patch.object(
+                misub_agent,
+                "read_xray_stats",
+                side_effect=[{"user-old": {"uplink": 999}}, {"user-new": {"uplink": 7}}],
+            ):
+                identity, counters = misub_agent.read_consistent_xray_snapshot(
+                    {"xray_service": "xray.service"}
+                )
+        self.assertEqual(identity, "pid-new")
+        self.assertEqual(counters, {"user-new": {"uplink": 7}})
 
     def test_process_identity_change_resets_only_raw_baselines(self):
         state = {
