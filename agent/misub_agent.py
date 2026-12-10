@@ -186,10 +186,54 @@ def read_xray_stats(config):
     return counters
 
 
+def read_xray_process_identity(config):
+    """Return a stable identity for the current systemd-managed Xray process, if available."""
+    service = str(config.get("xray_service", "xray.service")).strip()
+    if not service or len(service) > 100:
+        return None
+    try:
+        result = subprocess.run(
+            ["systemctl", "show", service, "-p", "MainPID", "--value"],
+            check=True,
+            capture_output=True,
+            text=True,
+            timeout=5,
+        )
+        pid = int(result.stdout.strip())
+        if pid <= 0:
+            return None
+        stat_text = Path("/proc") .joinpath(str(pid), "stat").read_text(encoding="utf-8")
+        close_paren = stat_text.rfind(")")
+        if close_paren < 0:
+            return None
+        fields_from_state = stat_text[close_paren + 2:].split()
+        if len(fields_from_state) <= 19:
+            return None
+        start_ticks = fields_from_state[19]
+        return f"{pid}:{start_ticks}"
+    except (OSError, ValueError, subprocess.SubprocessError):
+        return None
+
+
+def update_xray_generation(state, current_identity):
+    """Reset only raw counter baselines when Xray's process instance changes."""
+    if not current_identity:
+        return False
+    previous_identity = state.get("xray_instance_id")
+    changed = bool(previous_identity and previous_identity != current_identity)
+    if changed:
+        for slot in state.get("sources", {}).values():
+            slot["last_raw_upload"] = None
+            slot["last_raw_download"] = None
+    state["xray_instance_id"] = current_identity
+    return changed
+
+
 def initial_state(config):
     return {
         "version": 1,
         "sequence": 0,
+        "xray_instance_id": None,
         "sources": {
             item["source_id"]: {
                 "last_raw_upload": None,
@@ -210,6 +254,7 @@ def add_counter_delta(previous, current, total):
 
 
 def update_totals(config, state):
+    update_xray_generation(state, read_xray_process_identity(config))
     identities = resolve_source_emails(config)
     stats = read_xray_stats(config)
     for source in config["sources"]:
