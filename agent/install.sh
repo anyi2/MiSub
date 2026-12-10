@@ -78,6 +78,7 @@ curl -fsSL "${RAW_BASE}/misub-agent.service" -o "$TMP_UNIT"
 install -m 0644 "$TMP_UNIT" /etc/systemd/system/misub-agent.service
 systemctl daemon-reload
 systemctl enable --now misub-agent.service
+systemctl restart misub-agent.service
 systemctl is-active --quiet misub-agent.service
 systemctl --no-pager --full status misub-agent.service || true
 
