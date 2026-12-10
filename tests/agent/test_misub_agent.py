@@ -48,6 +48,25 @@ class CounterPersistenceTests(unittest.TestCase):
         self.assertEqual(raw, 17)
         self.assertEqual(total, 217)
 
+    def test_process_identity_change_resets_only_raw_baselines(self):
+        state = {
+            "xray_instance_id": "100:1000",
+            "sources": {
+                "source-a": {
+                    "last_raw_upload": 900,
+                    "last_raw_download": 800,
+                    "total_upload": 1900,
+                    "total_download": 1800,
+                }
+            },
+        }
+        changed = misub_agent.update_xray_generation(state, "101:2000")
+        self.assertTrue(changed)
+        self.assertEqual(state["sources"]["source-a"]["last_raw_upload"], None)
+        self.assertEqual(state["sources"]["source-a"]["last_raw_download"], None)
+        self.assertEqual(state["sources"]["source-a"]["total_upload"], 1900)
+        self.assertEqual(state["sources"]["source-a"]["total_download"], 1800)
+
     def test_report_contains_cumulative_snapshot_and_monotonic_sequence(self):
         config = {
             "agent_id": "agent-test",
