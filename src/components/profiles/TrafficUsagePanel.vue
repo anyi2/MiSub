@@ -16,7 +16,7 @@
     const creatingAgent = ref(false);
     const error = ref('');
     const account = ref(null);
-    const totalGiB = ref('100');
+    const totalGiB = ref('0');
     const agentName = ref('');
     const sourceLabel = ref('');
     const generatedConfig = ref('');
@@ -221,13 +221,13 @@
 <template>
     <details @toggle="handleToggle" class="mt-4 rounded-lg border border-sky-200/70 bg-sky-50/60 p-3 text-sm dark:border-sky-400/20 dark:bg-sky-500/5">
         <summary class="cursor-pointer select-none font-semibold text-sky-900 dark:text-sky-200">
-            流量管理
+            {{ t('profiles.traffic.title') }}
             <span v-if="account" class="ml-2 text-xs font-normal text-sky-700 dark:text-sky-300">
                 {{ account.totalBytes > 0 ? `${formatBytes(account.usedBytes)} / ${formatBytes(account.totalBytes)}` : t('profiles.traffic.unlimited') }}
             </span>
         </summary>
 
-        <div v-if="loading" class="mt-3 text-xs text-gray-500">正在读取流量账户…</div>
+        <div v-if="loading" class="mt-3 text-xs text-gray-500">{{ t('profiles.traffic.loading') }}</div>
         <div v-else class="mt-3 space-y-3">
             <p v-if="error" class="rounded-md bg-red-50 px-3 py-2 text-xs text-red-700 dark:bg-red-500/10 dark:text-red-300">
                 {{ error }}
@@ -238,7 +238,7 @@
 
             <div v-if="account" class="space-y-3">
                 <div class="flex items-center justify-between gap-3">
-                    <span class="text-gray-600 dark:text-gray-300">流量使用</span>
+                    <span class="text-gray-600 dark:text-gray-300">{{ t('profiles.traffic.usage') }}</span>
                     <strong class="text-gray-900 dark:text-white">
                         {{ formatBytes(account.usedBytes) }}
                         <span class="font-normal text-gray-500">
@@ -251,29 +251,29 @@
                 </div>
                 <div class="grid grid-cols-2 gap-2 text-xs">
                     <div class="rounded-md bg-white/70 p-2 dark:bg-white/5">
-                        <span class="text-gray-500">上传</span>
+                        <span class="text-gray-500">{{ t('profiles.traffic.upload') }}</span>
                         <strong class="mt-1 block text-gray-900 dark:text-white">{{ formatBytes(account.uploadBytes) }}</strong>
                     </div>
                     <div class="rounded-md bg-white/70 p-2 dark:bg-white/5">
-                        <span class="text-gray-500">下载</span>
+                        <span class="text-gray-500">{{ t('profiles.traffic.download') }}</span>
                         <strong class="mt-1 block text-gray-900 dark:text-white">{{ formatBytes(account.downloadBytes) }}</strong>
                     </div>
                     <div class="rounded-md bg-white/70 p-2 dark:bg-white/5">
-                        <span class="text-gray-500">剩余流量</span>
+                        <span class="text-gray-500">{{ t('profiles.traffic.remaining') }}</span>
                         <strong class="mt-1 block text-gray-900 dark:text-white">{{ account.totalBytes > 0 ? formatBytes(account.remainingBytes) : t('profiles.traffic.unlimited') }}</strong>
                     </div>
                     <div class="rounded-md bg-white/70 p-2 dark:bg-white/5">
-                        <span class="text-gray-500">订阅组到期</span>
-                        <strong class="mt-1 block text-gray-900 dark:text-white">{{ profile.expiresAt || '未设置' }}</strong>
+                        <span class="text-gray-500">{{ t('profiles.traffic.expires') }}</span>
+                        <strong class="mt-1 block text-gray-900 dark:text-white">{{ profile.expiresAt || t('profileModal.notSet') }}</strong>
                     </div>
                 </div>
 
                 <div class="space-y-2">
                     <div class="flex items-center justify-between gap-2">
-                        <span class="font-medium text-gray-700 dark:text-gray-200">已绑定采集来源</span>
+                        <span class="font-medium text-gray-700 dark:text-gray-200">{{ t('profiles.traffic.sourcesTitle') }}</span>
                         <span class="text-xs text-gray-500">{{ t('profiles.traffic.agentSourceCount', { agents: account.agentCount, sources: account.sourceCount }) }}</span>
                     </div>
-                    <div v-if="account.sources.length === 0" class="text-xs text-gray-500">尚未绑定 Agent。</div>
+                    <div v-if="account.sources.length === 0" class="text-xs text-gray-500">{{ t('profiles.traffic.emptySources') }}</div>
                     <div
                         v-for="source in account.sources"
                         :key="source.sourceId"
@@ -296,7 +296,7 @@
                                 @click="disableAgent(source)"
                                 class="rounded border border-red-300 px-2 py-1 text-xs text-red-700 hover:bg-red-50 dark:border-red-400/30 dark:text-red-300 dark:hover:bg-red-500/10"
                             >
-                                停用
+                                {{ t('profiles.traffic.disableButton') }}
                             </button>
                         </div>
                     </div>
@@ -304,7 +304,7 @@
 
                 <div class="grid gap-2 border-t border-sky-200/70 pt-3 dark:border-sky-400/20 sm:grid-cols-2">
                     <label class="text-xs text-gray-600 dark:text-gray-300">
-                        总额度（GB，0 = 不限量）
+                        {{ t('profiles.traffic.quotaLabel') }}
                         <input v-model="totalGiB" type="number" min="0" step="0.1" class="mt-1 w-full rounded-md border border-gray-300 bg-white px-2.5 py-2 text-sm dark:border-white/10 dark:bg-gray-900 dark:text-white" />
                     </label>
                     <div class="flex items-end">
@@ -317,7 +317,7 @@
 
             <div v-else class="space-y-2">
                 <p class="text-xs text-gray-600 dark:text-gray-300">
-                    此订阅组尚未启用自建流量管理。启用后，绑定到该组的 Agent 将共享同一额度。
+                    {{ t('profiles.traffic.noAccountDesc') }}
                 </p>
                 <label class="block text-xs text-gray-600 dark:text-gray-300">
                     总额度（GB，0 = 不限量）
@@ -329,12 +329,12 @@
             </div>
 
             <div v-if="account?.enabled" class="space-y-2 border-t border-sky-200/70 pt-3 dark:border-sky-400/20">
-                <strong class="text-xs text-gray-700 dark:text-gray-200">新增 Xray 采集端</strong>
+                <strong class="text-xs text-gray-700 dark:text-gray-200">{{ t('profiles.traffic.addAgent') }}</strong>
                 <div class="grid gap-2 sm:grid-cols-2">
-                    <input v-model="agentName" type="text" maxlength="80" placeholder="Agent 名称，例如 ShanDun-De" class="min-w-0 rounded-md border border-gray-300 bg-white px-2.5 py-2 text-sm dark:border-white/10 dark:bg-gray-900 dark:text-white" />
-                    <input v-model="sourceLabel" type="text" maxlength="120" placeholder="统计来源，例如 443 用户" class="min-w-0 rounded-md border border-gray-300 bg-white px-2.5 py-2 text-sm dark:border-white/10 dark:bg-gray-900 dark:text-white" />
+                    <input v-model="agentName" type="text" maxlength="80"  :placeholder="t('profiles.traffic.agentNamePlaceholder')" class="min-w-0 rounded-md border border-gray-300 bg-white px-2.5 py-2 text-sm dark:border-white/10 dark:bg-gray-900 dark:text-white" />
+                    <input v-model="sourceLabel" type="text" maxlength="120"  :placeholder="t('profiles.traffic.sourceLabelPlaceholder')" class="min-w-0 rounded-md border border-gray-300 bg-white px-2.5 py-2 text-sm dark:border-white/10 dark:bg-gray-900 dark:text-white" />
                 </div>
-                <p class="text-xs text-gray-500">当前试点默认采集 Xray 入站端口 443、用户等级 1。用户身份只在 VPS 本地解析，不发送 UUID 或 Email。</p>
+                <p class="text-xs text-gray-500">{{ t('profiles.traffic.agentSelectorHint') }}</p>
                 <button type="button" :disabled="creatingAgent" @click="createAgent" class="rounded-md border border-sky-700 px-3 py-2 text-sm font-medium text-sky-800 hover:bg-sky-100 disabled:opacity-50 dark:text-sky-200 dark:hover:bg-sky-500/10">
                     {{ creatingAgent ? t('profiles.traffic.creating') : t('profiles.traffic.createAgent') }}
                 </button>
@@ -342,20 +342,20 @@
 
             <div v-if="generatedConfig" class="space-y-2 border-t border-sky-200/70 pt-3 dark:border-sky-400/20">
                 <div class="flex items-center justify-between gap-2">
-                    <strong class="text-xs text-gray-700 dark:text-gray-200">Agent 一次性配置</strong>
-                    <button type="button" @click="copyConfig" class="rounded-md border border-gray-400 px-2.5 py-1.5 text-xs font-medium text-gray-700 hover:bg-gray-100 dark:text-gray-200 dark:hover:bg-white/10">复制 JSON</button>
-                    <button type="button" @click="copyInstallCommand" class="rounded-md bg-gray-800 px-2.5 py-1.5 text-xs font-medium text-white hover:bg-black">复制一键安装命令</button>
+                    <strong class="text-xs text-gray-700 dark:text-gray-200">{{ t('profiles.traffic.configTitle') }}</strong>
+                    <button type="button" @click="copyConfig" class="rounded-md border border-gray-400 px-2.5 py-1.5 text-xs font-medium text-gray-700 hover:bg-gray-100 dark:text-gray-200 dark:hover:bg-white/10">{{ t('profiles.traffic.copyJson') }}</button>
+                    <button type="button" @click="copyInstallCommand" class="rounded-md bg-gray-800 px-2.5 py-1.5 text-xs font-medium text-white hover:bg-black">{{ t('profiles.traffic.copyInstallCommand') }}</button>
                 </div>
                 <textarea :value="generatedConfig" readonly rows="12" class="w-full rounded-md border border-gray-300 bg-white p-2 font-mono text-xs dark:border-white/10 dark:bg-gray-950 dark:text-gray-200" />
-                <p class="text-xs text-amber-700 dark:text-amber-300">Token 仅在创建时返回。请立即复制保存；关闭或刷新后无法再次查看，只能重新创建 Agent。</p>
-                <p class="text-xs text-gray-500">推荐使用“一键安装命令”：SSH 登录 ShanDun-De 后整段粘贴执行，不需要上传配置文件或打开编辑器。命令只安装 Agent，不改 Xray 配置和防火墙。</p>
+                <p class="text-xs text-amber-700 dark:text-amber-300">{{ t('profiles.traffic.tokenOnlyOnce') }}</p>
+                <p class="text-xs text-gray-500">{{ t('profiles.traffic.oneShotInstallHint', { host: 'ShanDun-De' }) }}</p>
             </div>
 
             <p class="text-xs text-amber-700 dark:text-amber-300">
-                注意：启用自建流量账户后，额度只统计绑定 Agent 上报的 VPS 流量，不会自动包含组内机场订阅源的流量。混合订阅组请先确认所有流量都有对应采集来源。
+                {{ t('profiles.traffic.trafficScopeWarning') }}
             </p>
             <p class="text-xs text-gray-500">
-                到期日沿用订阅组编辑器中的 expiresAt。Agent 离线时保留最近一次可信计数，不把流量清零。
+                {{ t('profiles.traffic.expiryFootnote') }}
             </p>
         </div>
     </details>
