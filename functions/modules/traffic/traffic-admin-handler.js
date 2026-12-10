@@ -157,6 +157,18 @@ async function handleCreateAgent(request, env) {
     }
 
     const db = getTrafficDatabase(env);
+    const duplicateName = await db
+        .prepare('SELECT id FROM traffic_agents WHERE name = ? AND enabled = 1 LIMIT 1')
+        .bind(name)
+        .first();
+    if (duplicateName) {
+        return jsonError(
+            'An enabled Agent with this name already exists. Use the existing Agent or disable it before replacement.',
+            409,
+            'AGENT_NAME_EXISTS'
+        );
+    }
+
     const account = await db
         .prepare('SELECT id FROM traffic_accounts WHERE id = ? AND enabled = 1 LIMIT 1')
         .bind(accountId)
