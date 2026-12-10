@@ -158,7 +158,7 @@ async function handleCreateAgent(request, env) {
 
     const db = getTrafficDatabase(env);
     const duplicateName = await db
-        .prepare('SELECT id FROM traffic_agents WHERE name = ? AND enabled = 1 LIMIT 1')
+        .prepare('SELECT id FROM traffic_agents WHERE name = ? COLLATE NOCASE AND enabled = 1 LIMIT 1')
         .bind(name)
         .first();
     if (duplicateName) {
@@ -199,6 +199,18 @@ async function handleCreateAgent(request, env) {
                 .bind(sourceId, agentId, accountId, sourceLabel, now, now),
         ]);
     } catch (error) {
+        const concurrentDuplicate = await db
+            .prepare('SELECT id FROM traffic_agents WHERE name = ? COLLATE NOCASE AND enabled = 1 LIMIT 1')
+            .bind(name)
+            .first()
+            .catch(() => null);
+        if (concurrentDuplicate) {
+            return jsonError(
+                'An enabled Agent with this name already exists. Use the existing Agent or disable it before replacement.',
+                409,
+                'AGENT_NAME_EXISTS'
+            );
+        }
         console.error('[Traffic Admin] Agent registration failed:', error?.message || 'database error');
         return jsonError('Agent registration failed.', 503, 'AGENT_CREATE_FAILED');
     }
