@@ -78,7 +78,14 @@ curl -fsSL "${RAW_BASE}/misub-agent.service" -o "$TMP_UNIT"
 install -m 0644 "$TMP_UNIT" /etc/systemd/system/misub-agent.service
 systemctl daemon-reload
 systemctl enable --now misub-agent.service
+systemctl is-active --quiet misub-agent.service
 systemctl --no-pager --full status misub-agent.service || true
+
+# The persistent copy under /etc is mode 0600 in a 0700 directory.
+# Remove the one-time setup copy after the service is confirmed active.
+if [[ "$CONFIG_SOURCE" != "$CONFIG_DIR/config.json" ]]; then
+  rm -f -- "$CONFIG_SOURCE"
+fi
 
 echo
 echo "MiSub Agent 已安装。未修改 Xray 配置、防火墙、监听端口或 8443 Relay。"
