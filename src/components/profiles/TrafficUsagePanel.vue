@@ -1,6 +1,9 @@
 <script setup>
     import { computed, ref, watch } from 'vue';
     import { api } from '../../lib/http.js';
+    import { useI18n } from '../../i18n/index.js';
+
+    const { t } = useI18n();
 
     const props = defineProps({
         profile: { type: Object, required: true },
@@ -39,16 +42,16 @@
     };
 
     const formatDate = (value) => {
-        if (!value) return '未上报';
+        if (!value) return t('profiles.traffic.notReported');
         const date = new Date(value);
-        return Number.isNaN(date.getTime()) ? '未知' : date.toLocaleString();
+        return Number.isNaN(date.getTime()) ? t('profiles.traffic.unknown') : date.toLocaleString();
     };
 
     const sourceStatus = (source) => {
-        if (!source.agentEnabled || !source.sourceEnabled) return '已停用';
-        if (!source.lastSeenAt) return '等待首次上报';
+        if (!source.agentEnabled || !source.sourceEnabled) return t('profiles.traffic.disabled');
+        if (!source.lastSeenAt) return t('profiles.traffic.waiting');
         const age = Date.now() - new Date(source.lastSeenAt).getTime();
-        return age <= 120000 ? '在线' : '数据陈旧';
+        return age <= 120000 ? t('profiles.traffic.online') : t('profiles.traffic.stale');
     };
 
     async function refresh() {
@@ -63,7 +66,7 @@
                 totalGiB.value = String(Number(account.value.totalBytes || 0) / (1024 ** 3));
             }
         } catch (err) {
-            error.value = err?.message || '读取流量账户失败';
+            error.value = err?.message || t('profiles.traffic.readFailed');
         } finally {
             loading.value = false;
             loaded.value = true;
@@ -78,7 +81,7 @@
     async function saveAccount() {
         const gigabytes = Number(totalGiB.value);
         if (!Number.isFinite(gigabytes) || gigabytes < 0 || gigabytes > 8000000) {
-            error.value = '总额度必须是有效的非负 GB 数值，0 表示不限量。';
+            error.value = t('profiles.traffic.quotaInvalid');
             return;
         }
         saving.value = true;
@@ -95,38 +98,38 @@
                       totalBytes,
                   });
             account.value = result?.account || account.value;
-            notice.value = '流量账户已保存';
+            notice.value = t('profiles.traffic.accountSaved');
         } catch (err) {
-            error.value = err?.message || '保存流量账户失败';
+            error.value = err?.message || t('profiles.traffic.saveFailed');
         } finally {
             saving.value = false;
         }
     }
 
     async function disableAgent(source) {
-        if (!source?.agentId || !window.confirm(`确定停用 Agent「${source.agentName}」吗？该 Agent 的 Token 将立即失效。`)) {
+        if (!source?.agentId || !window.confirm(t('profiles.traffic.disableConfirm', { name: source.agentName }))) {
             return;
         }
         error.value = '';
         notice.value = '';
         try {
             await api.del(`/api/traffic/agents/${encodeURIComponent(source.agentId)}`);
-            notice.value = `Agent「${source.agentName}」已停用，历史流量记录保留。`;
+            notice.value = t('profiles.traffic.agentDisabled', { name: source.agentName });
             await refresh();
         } catch (err) {
-            error.value = err?.message || '停用 Agent 失败';
+            error.value = err?.message || t('profiles.traffic.disableFailed');
         }
     }
 
     async function createAgent() {
         if (!account.value?.id) {
-            error.value = '请先创建流量账户。';
+            error.value = t('profiles.traffic.accountRequired');
             return;
         }
         const name = agentName.value.trim();
         const label = sourceLabel.value.trim();
         if (!name || !label) {
-            error.value = '请填写 Agent 名称和来源名称。';
+            error.value = t('profiles.traffic.agentFieldsRequired');
             return;
         }
 
@@ -175,10 +178,10 @@
             ].join('\n');
             agentName.value = '';
             sourceLabel.value = '';
-            notice.value = 'Agent 已创建。Token 只显示这一次，请复制保存；MiSub 不保存明文 Token。';
+            notice.value = t('profiles.traffic.agentCreated');
             await refresh();
         } catch (err) {
-            error.value = err?.message || '创建 Agent 失败';
+            error.value = err?.message || t('profiles.traffic.agentCreateFailed');
         } finally {
             creatingAgent.value = false;
         }
@@ -188,9 +191,9 @@
         if (!generatedConfig.value) return;
         try {
             await navigator.clipboard.writeText(generatedConfig.value);
-            notice.value = 'Agent 配置已复制';
+            notice.value = t('profiles.traffic.configCopied');
         } catch {
-            error.value = '浏览器未授予剪贴板权限，请手动复制配置文本。';
+            error.value = t('profiles.traffic.configCopyFailed');
         }
     }
 
@@ -198,9 +201,9 @@
         if (!generatedInstallCommand.value) return;
         try {
             await navigator.clipboard.writeText(generatedInstallCommand.value);
-            notice.value = '一键安装命令已复制。SSH 登录 ShanDun-De 后整段粘贴执行即可。';
+            notice.value = t('profiles.traffic.installCopied', { host: 'ShanDun-De' });
         } catch {
-            error.value = '浏览器未授予剪贴板权限，请手动复制安装命令。';
+            error.value = t('profiles.traffic.installCopyFailed');
         }
     }
 
@@ -220,7 +223,7 @@
         <summary class="cursor-pointer select-none font-semibold text-sky-900 dark:text-sky-200">
             流量管理
             <span v-if="account" class="ml-2 text-xs font-normal text-sky-700 dark:text-sky-300">
-                {{ account.totalBytes > 0 ? `${formatBytes(account.usedBytes)} / ${formatBytes(account.totalBytes)}` : '不限量' }}
+                {{ account.totalBytes > 0 ? `${formatBytes(account.usedBytes)} / ${formatBytes(account.totalBytes)}` : t('profiles.traffic.unlimited') }}
             </span>
         </summary>
 
@@ -239,7 +242,7 @@
                     <strong class="text-gray-900 dark:text-white">
                         {{ formatBytes(account.usedBytes) }}
                         <span class="font-normal text-gray-500">
-                            / {{ account.totalBytes > 0 ? formatBytes(account.totalBytes) : '不限量' }}
+                            / {{ account.totalBytes > 0 ? formatBytes(account.totalBytes) : t('profiles.traffic.unlimited') }}
                         </span>
                     </strong>
                 </div>
@@ -257,7 +260,7 @@
                     </div>
                     <div class="rounded-md bg-white/70 p-2 dark:bg-white/5">
                         <span class="text-gray-500">剩余流量</span>
-                        <strong class="mt-1 block text-gray-900 dark:text-white">{{ account.totalBytes > 0 ? formatBytes(account.remainingBytes) : '不限量' }}</strong>
+                        <strong class="mt-1 block text-gray-900 dark:text-white">{{ account.totalBytes > 0 ? formatBytes(account.remainingBytes) : t('profiles.traffic.unlimited') }}</strong>
                     </div>
                     <div class="rounded-md bg-white/70 p-2 dark:bg-white/5">
                         <span class="text-gray-500">订阅组到期</span>
@@ -268,7 +271,7 @@
                 <div class="space-y-2">
                     <div class="flex items-center justify-between gap-2">
                         <span class="font-medium text-gray-700 dark:text-gray-200">已绑定采集来源</span>
-                        <span class="text-xs text-gray-500">{{ account.agentCount }} 个 Agent / {{ account.sourceCount }} 个来源</span>
+                        <span class="text-xs text-gray-500">{{ t('profiles.traffic.agentSourceCount', { agents: account.agentCount, sources: account.sourceCount }) }}</span>
                     </div>
                     <div v-if="account.sources.length === 0" class="text-xs text-gray-500">尚未绑定 Agent。</div>
                     <div
@@ -282,7 +285,7 @@
                         </div>
                         <div class="flex items-center gap-2 text-right">
                             <div>
-                                <span :class="sourceStatus(source) === '在线' ? 'text-emerald-600 dark:text-emerald-400' : 'text-amber-600 dark:text-amber-400'">
+                                <span :class="sourceStatus(source) === t('profiles.traffic.online') ? 'text-emerald-600 dark:text-emerald-400' : 'text-amber-600 dark:text-amber-400'">
                                     {{ sourceStatus(source) }}
                                 </span>
                                 <span class="block text-gray-500">{{ formatDate(source.lastSeenAt) }}</span>
@@ -306,7 +309,7 @@
                     </label>
                     <div class="flex items-end">
                         <button type="button" :disabled="saving" @click="saveAccount" class="w-full rounded-md bg-sky-700 px-3 py-2 text-sm font-medium text-white hover:bg-sky-800 disabled:opacity-50">
-                            {{ saving ? '保存中…' : '保存额度' }}
+                            {{ saving ? t('profiles.traffic.saving') : t('profiles.traffic.saveQuota') }}
                         </button>
                     </div>
                 </div>
@@ -321,7 +324,7 @@
                     <input v-model="totalGiB" type="number" min="0" step="0.1" class="mt-1 w-full rounded-md border border-gray-300 bg-white px-2.5 py-2 text-sm dark:border-white/10 dark:bg-gray-900 dark:text-white" />
                 </label>
                 <button type="button" :disabled="saving" @click="saveAccount" class="rounded-md bg-sky-700 px-3 py-2 text-sm font-medium text-white hover:bg-sky-800 disabled:opacity-50">
-                    {{ saving ? '创建中…' : '启用流量账户' }}
+                    {{ saving ? t('profiles.traffic.creating') : t('profiles.traffic.enableAccount') }}
                 </button>
             </div>
 
@@ -333,7 +336,7 @@
                 </div>
                 <p class="text-xs text-gray-500">当前试点默认采集 Xray 入站端口 443、用户等级 1。用户身份只在 VPS 本地解析，不发送 UUID 或 Email。</p>
                 <button type="button" :disabled="creatingAgent" @click="createAgent" class="rounded-md border border-sky-700 px-3 py-2 text-sm font-medium text-sky-800 hover:bg-sky-100 disabled:opacity-50 dark:text-sky-200 dark:hover:bg-sky-500/10">
-                    {{ creatingAgent ? '创建中…' : '创建 Agent 与来源' }}
+                    {{ creatingAgent ? t('profiles.traffic.creating') : t('profiles.traffic.createAgent') }}
                 </button>
             </div>
 
