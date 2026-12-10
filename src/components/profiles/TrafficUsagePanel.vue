@@ -181,7 +181,9 @@
             notice.value = t('profiles.traffic.agentCreated');
             await refresh();
         } catch (err) {
-            error.value = err?.message || t('profiles.traffic.agentCreateFailed');
+            error.value = err?.data?.code === 'AGENT_NAME_EXISTS'
+                ? t('profiles.traffic.duplicateAgentName')
+                : err?.message || t('profiles.traffic.agentCreateFailed');
         } finally {
             creatingAgent.value = false;
         }
