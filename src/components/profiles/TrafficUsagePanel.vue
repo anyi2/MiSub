@@ -16,7 +16,7 @@
     const creatingAgent = ref(false);
     const error = ref('');
     const account = ref(null);
-    const totalGiB = ref('0');
+    const totalGiB = ref('');
     const agentName = ref('');
     const sourceLabel = ref('');
     const generatedConfig = ref('');
@@ -80,8 +80,14 @@
     }
 
     async function saveAccount() {
-        const gigabytes = Number(totalGiB.value);
-        if (!Number.isFinite(gigabytes) || gigabytes < 0 || gigabytes > 8000000) {
+        const quotaInput = String(totalGiB.value ?? '').trim();
+        const gigabytes = Number(quotaInput);
+        if (
+            !quotaInput ||
+            !Number.isFinite(gigabytes) ||
+            gigabytes < 0 ||
+            gigabytes > 8000000
+        ) {
             error.value = t('profiles.traffic.quotaInvalid');
             return;
         }
