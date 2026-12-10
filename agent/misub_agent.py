@@ -1,0 +1,301 @@
+#!/usr/bin/env python3
+"""MiSub Xray traffic Agent. Standard library only; no inbound listener."""
+
+import argparse
+import json
+import os
+import subprocess
+import sys
+import time
+import urllib.error
+import urllib.request
+from datetime import datetime, timezone
+from pathlib import Path
+
+
+def now_iso():
+    return datetime.now(timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z")
+
+
+def atomic_write_json(path, value):
+    target = Path(path)
+    target.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+    temp = target.with_name(target.name + ".tmp")
+    raw = json.dumps(value, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+    fd = os.open(str(temp), os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    try:
+        with os.fdopen(fd, "wb") as stream:
+            stream.write(raw)
+            stream.flush()
+            os.fsync(stream.fileno())
+        os.replace(str(temp), str(target))
+        dfd = os.open(str(target.parent), os.O_RDONLY)
+        try:
+            os.fsync(dfd)
+        finally:
+            os.close(dfd)
+        os.chmod(target, 0o600)
+    finally:
+        try:
+            temp.unlink(missing_ok=True)
+        except OSError:
+            pass
+
+
+def read_json(path):
+    with open(path, "r", encoding="utf-8") as stream:
+        return json.load(stream)
+
+
+def validate_config(config):
+    required = ("agent_id", "token", "report_url", "xray_binary", "xray_api", "xray_config_path", "state_path")
+    if any(not config.get(key) for key in required):
+        raise ValueError("Missing required Agent configuration.")
+    if not str(config["report_url"]).startswith("https://"):
+        raise ValueError("report_url must use HTTPS.")
+    if config["xray_api"] not in ("127.0.0.1:10085", "localhost:10085"):
+        raise ValueError("StatsService must remain bound to 127.0.0.1:10085.")
+    sources = config.get("sources")
+    if not isinstance(sources, list) or not 1 <= len(sources) <= 50:
+        raise ValueError("sources must contain 1 to 50 entries.")
+    seen = set()
+    for source in sources:
+        sid = source.get("source_id")
+        if not isinstance(sid, str) or not sid or sid in seen:
+            raise ValueError("Every source requires a unique source_id.")
+        seen.add(sid)
+        if not isinstance(source.get("inbound_port"), int) or not 1 <= source["inbound_port"] <= 65535:
+            raise ValueError("Every source requires a valid inbound_port.")
+        if not isinstance(source.get("user_level"), int) or source["user_level"] < 0:
+            raise ValueError("Every source requires a valid user_level.")
+    interval = int(config.get("poll_interval_seconds", 15))
+    if not 10 <= interval <= 300:
+        raise ValueError("poll_interval_seconds must be between 10 and 300.")
+    config["poll_interval_seconds"] = interval
+
+
+def resolve_source_emails(config):
+    xcfg = read_json(config["xray_config_path"])
+    inbounds = xcfg.get("inbounds")
+    if not isinstance(inbounds, list):
+        raise ValueError("Xray configuration has no inbounds array.")
+    result = {}
+    for source in config["sources"]:
+        matches = []
+        for inbound in inbounds:
+            try:
+                port = int(inbound.get("port", 0))
+            except (TypeError, ValueError):
+                continue
+            if port != source["inbound_port"] or inbound.get("protocol") != "vless":
+                continue
+            for client in inbound.get("settings", {}).get("clients", []):
+                try:
+                    level = int(client.get("level", 0))
+                except (TypeError, ValueError):
+                    level = 0
+                email = client.get("email")
+                if level == source["user_level"] and isinstance(email, str) and email:
+                    matches.append(email)
+        if len(matches) != 1:
+            raise ValueError("A source must resolve to exactly one VLESS user by inbound_port and user_level.")
+        result[source["source_id"]] = matches[0]
+    return result
+
+
+def read_xray_stats(config):
+    command = [
+        config["xray_binary"], "api", "statsquery",
+        "--server=" + config["xray_api"], "-pattern", "user>>>",
+    ]
+    result = subprocess.run(command, check=True, capture_output=True, text=True, timeout=12)
+    payload = json.loads(result.stdout or "{}")
+    stats = payload.get("stat", [])
+    if not isinstance(stats, list):
+        raise ValueError("Invalid Xray StatsService response.")
+    counters = {}
+    for item in stats:
+        name = item.get("name", "")
+        if not isinstance(name, str):
+            continue
+        # Xray key: user>>>email>>>traffic>>>uplink|downlink (four segments).
+        parts = name.split(">>>")
+        if len(parts) != 4 or parts[0] != "user" or parts[2] != "traffic":
+            continue
+        direction = parts[3]
+        if direction not in ("uplink", "downlink"):
+            continue
+        try:
+            value = int(item.get("value", 0))
+        except (TypeError, ValueError):
+            continue
+        if value >= 0:
+            counters.setdefault(parts[1], {})[direction] = value
+    return counters
+
+
+def initial_state(config):
+    return {
+        "version": 1,
+        "sequence": 0,
+        "sources": {
+            item["source_id"]: {
+                "last_raw_upload": None,
+                "last_raw_download": None,
+                "total_upload": 0,
+                "total_download": 0,
+            }
+            for item in config["sources"]
+        },
+        "pending_report": None,
+    }
+
+
+def add_counter_delta(previous, current, total):
+    # Xray counters reset after restart; start a new counter generation without reducing totals.
+    delta = current if previous is None or current < previous else current - previous
+    return current, total + delta
+
+
+def update_totals(config, state):
+    identities = resolve_source_emails(config)
+    stats = read_xray_stats(config)
+    for source in config["sources"]:
+        sid = source["source_id"]
+        observed = stats.get(identities[sid])
+        # Missing stat keys are not treated as zero; Xray may create them only after traffic.
+        if not observed:
+            continue
+        slot = state["sources"].setdefault(
+            sid,
+            {"last_raw_upload": None, "last_raw_download": None, "total_upload": 0, "total_download": 0},
+        )
+        if "uplink" in observed:
+            slot["last_raw_upload"], slot["total_upload"] = add_counter_delta(
+                slot.get("last_raw_upload"), observed["uplink"], int(slot.get("total_upload", 0))
+            )
+        if "downlink" in observed:
+            slot["last_raw_download"], slot["total_download"] = add_counter_delta(
+                slot.get("last_raw_download"), observed["downlink"], int(slot.get("total_download", 0))
+            )
+
+
+def create_report(config, state):
+    seq = int(state.get("sequence", 0)) + 1
+    sources = []
+    for source in config["sources"]:
+        slot = state["sources"].get(source["source_id"], {})
+        sources.append({
+            "source_id": source["source_id"],
+            "upload_bytes": int(slot.get("total_upload", 0)),
+            "download_bytes": int(slot.get("total_download", 0)),
+        })
+    return {
+        "agent_id": config["agent_id"],
+        "sequence": seq,
+        "reported_at": now_iso(),
+        "sources": sources,
+    }
+
+
+def post_report(config, report):
+    req = urllib.request.Request(
+        config["report_url"],
+        data=json.dumps(report, separators=(",", ":")).encode("utf-8"),
+        headers={
+            "Authorization": "Bearer " + config["token"],
+            "Content-Type": "application/json",
+            "Accept": "application/json",
+            "User-Agent": "MiSub-Agent/1",
+        },
+        method="POST",
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=15) as response:
+            payload = json.loads(response.read().decode("utf-8") or "{}")
+            if response.status != 200 or not payload.get("success"):
+                raise RuntimeError("MiSub rejected the traffic report.")
+            return payload
+    except urllib.error.HTTPError as error:
+        if error.code == 409:
+            raise RuntimeError("Agent sequence is stale; local state was preserved.")
+        if error.code in (401, 403):
+            raise RuntimeError("Agent authentication or source binding was rejected.")
+        raise RuntimeError("MiSub report endpoint HTTP " + str(error.code))
+
+
+def save_state(config, state):
+    atomic_write_json(config["state_path"], state)
+
+
+def run_cycle(config, state):
+    pending = state.get("pending_report")
+    if pending:
+        result = post_report(config, pending)
+        state["pending_report"] = None
+        save_state(config, state)
+        return result.get("status", "accepted")
+
+    update_totals(config, state)
+    report = create_report(config, state)
+    state["sequence"] = report["sequence"]
+    state["pending_report"] = report
+    save_state(config, state)  # Persist before network I/O.
+    result = post_report(config, report)
+    state["pending_report"] = None
+    save_state(config, state)
+    return result.get("status", "accepted")
+
+
+def main():
+    parser = argparse.ArgumentParser(description="MiSub Xray traffic Agent")
+    parser.add_argument("--config", default="/etc/misub-agent/config.json")
+    parser.add_argument("--init-state", action="store_true")
+    parser.add_argument("--check", action="store_true")
+    parser.add_argument("--once", action="store_true")
+    args = parser.parse_args()
+
+    config = read_json(args.config)
+    validate_config(config)
+
+    if args.check:
+        resolve_source_emails(config)
+        subprocess.run(
+            [config["xray_binary"], "api", "statsquery", "--server=" + config["xray_api"], "-pattern", "user>>>"],
+            check=True, capture_output=True, text=True, timeout=12,
+        )
+        print("MiSub Agent preflight OK: local StatsService and source selectors are valid.")
+        return 0
+
+    state_path = Path(config["state_path"])
+    if args.init_state:
+        if state_path.exists():
+            print("State already exists; refusing to overwrite it.", file=sys.stderr)
+            return 2
+        atomic_write_json(state_path, initial_state(config))
+        print("Initial Agent state created.")
+        return 0
+
+    if not state_path.exists():
+        print("Agent state is missing. Refusing to initialize from zero.", file=sys.stderr)
+        return 2
+    state = read_json(state_path)
+    if state.get("version") != 1 or not isinstance(state.get("sources"), dict):
+        print("Agent state is invalid. Refusing to overwrite it.", file=sys.stderr)
+        return 2
+
+    if args.once:
+        print("MiSub Agent report: " + str(run_cycle(config, state)))
+        return 0
+
+    while True:
+        try:
+            print("Traffic report: " + str(run_cycle(config, state)), flush=True)
+        except Exception as error:
+            # Do not print request bodies, source identity, Xray email, or bearer token.
+            print("Traffic Agent cycle failed: " + type(error).__name__, file=sys.stderr, flush=True)
+        time.sleep(config["poll_interval_seconds"])
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
