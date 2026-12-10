@@ -15,6 +15,7 @@
     const agentName = ref('');
     const sourceLabel = ref('');
     const generatedConfig = ref('');
+    const generatedInstallCommand = ref('');
     const notice = ref('');
 
     const progress = computed(() => {
@@ -121,27 +122,33 @@
                 result.reportPath || '/api/traffic/v1/report',
                 window.location.origin
             ).toString();
-            generatedConfig.value = JSON.stringify(
-                {
-                    agent_id: result.agent.id,
-                    token: result.token,
-                    report_url: reportUrl,
-                    xray_binary: '/usr/local/bin/xray',
-                    xray_api: '127.0.0.1:10085',
-                    xray_config_path: '/usr/local/etc/xray/config.json',
-                    poll_interval_seconds: 15,
-                    state_path: '/var/lib/misub-agent/state.json',
-                    sources: [
-                        {
-                            source_id: result.source.id,
-                            inbound_port: 443,
-                            user_level: 1,
-                        },
-                    ],
-                },
-                null,
-                2
-            );
+            const agentConfig = {
+                agent_id: result.agent.id,
+                token: result.token,
+                report_url: reportUrl,
+                xray_binary: '/usr/local/bin/xray',
+                xray_api: '127.0.0.1:10085',
+                xray_config_path: '/usr/local/etc/xray/config.json',
+                poll_interval_seconds: 15,
+                state_path: '/var/lib/misub-agent/state.json',
+                sources: [
+                    {
+                        source_id: result.source.id,
+                        inbound_port: 443,
+                        user_level: 1,
+                    },
+                ],
+            };
+            generatedConfig.value = JSON.stringify(agentConfig, null, 2);
+            generatedInstallCommand.value = [
+                'umask 077',
+                "cat > /root/misub-agent-config.json <<'MISUB_AGENT_CONFIG'",
+                generatedConfig.value,
+                'MISUB_AGENT_CONFIG',
+                'curl -fsSL https://raw.githubusercontent.com/anyi2/MiSub/anyi/traffic-integration/agent/install.sh -o /root/misub-agent-install.sh',
+                'chmod 700 /root/misub-agent-install.sh',
+                'bash /root/misub-agent-install.sh /root/misub-agent-config.json --initialize-state',
+            ].join('\\n');
             agentName.value = '';
             sourceLabel.value = '';
             notice.value = 'Agent 已创建。Token 只显示这一次，请复制保存；MiSub 不保存明文 Token。';
@@ -160,6 +167,16 @@
             notice.value = 'Agent 配置已复制';
         } catch {
             error.value = '浏览器未授予剪贴板权限，请手动复制配置文本。';
+        }
+    }
+
+    async function copyInstallCommand() {
+        if (!generatedInstallCommand.value) return;
+        try {
+            await navigator.clipboard.writeText(generatedInstallCommand.value);
+            notice.value = '一键安装命令已复制。SSH 登录 ShanDun-De 后整段粘贴执行即可。';
+        } catch {
+            error.value = '浏览器未授予剪贴板权限，请手动复制安装命令。';
         }
     }
 
@@ -282,11 +299,12 @@
             <div v-if="generatedConfig" class="space-y-2 border-t border-sky-200/70 pt-3 dark:border-sky-400/20">
                 <div class="flex items-center justify-between gap-2">
                     <strong class="text-xs text-gray-700 dark:text-gray-200">Agent 一次性配置</strong>
-                    <button type="button" @click="copyConfig" class="rounded-md bg-gray-800 px-2.5 py-1.5 text-xs font-medium text-white hover:bg-black">复制配置</button>
+                    <button type="button" @click="copyConfig" class="rounded-md border border-gray-400 px-2.5 py-1.5 text-xs font-medium text-gray-700 hover:bg-gray-100 dark:text-gray-200 dark:hover:bg-white/10">复制 JSON</button>
+                    <button type="button" @click="copyInstallCommand" class="rounded-md bg-gray-800 px-2.5 py-1.5 text-xs font-medium text-white hover:bg-black">复制一键安装命令</button>
                 </div>
                 <textarea :value="generatedConfig" readonly rows="12" class="w-full rounded-md border border-gray-300 bg-white p-2 font-mono text-xs dark:border-white/10 dark:bg-gray-950 dark:text-gray-200" />
                 <p class="text-xs text-amber-700 dark:text-amber-300">Token 仅在创建时返回。请立即复制保存；关闭或刷新后无法再次查看，只能重新创建 Agent。</p>
-                <p class="text-xs text-gray-500">服务器安装步骤见仓库 agent/README.md。当前界面只登记 Agent，不会自动修改 VPS。</p>
+                <p class="text-xs text-gray-500">推荐使用“一键安装命令”：SSH 登录 ShanDun-De 后整段粘贴执行，不需要上传配置文件或打开编辑器。命令只安装 Agent，不改 Xray 配置和防火墙。</p>
             </div>
 
             <p class="text-xs text-gray-500">
