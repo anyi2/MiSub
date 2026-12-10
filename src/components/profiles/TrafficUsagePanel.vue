@@ -307,6 +307,9 @@
                 <p class="text-xs text-gray-500">推荐使用“一键安装命令”：SSH 登录 ShanDun-De 后整段粘贴执行，不需要上传配置文件或打开编辑器。命令只安装 Agent，不改 Xray 配置和防火墙。</p>
             </div>
 
+            <p class="text-xs text-amber-700 dark:text-amber-300">
+                注意：启用自建流量账户后，额度只统计绑定 Agent 上报的 VPS 流量，不会自动包含组内机场订阅源的流量。混合订阅组请先确认所有流量都有对应采集来源。
+            </p>
             <p class="text-xs text-gray-500">
                 到期日沿用订阅组编辑器中的 expiresAt。Agent 离线时保留最近一次可信计数，不把流量清零。
             </p>
