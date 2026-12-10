@@ -281,10 +281,21 @@ def add_counter_delta(previous, current, total):
     return current, total + delta
 
 
+def read_consistent_xray_snapshot(config, attempts=3):
+    """Read counters only when the Xray process identity is stable around the API call."""
+    for _ in range(attempts):
+        before = read_xray_process_identity(config)
+        counters = read_xray_stats(config)
+        after = read_xray_process_identity(config)
+        if before == after:
+            return after, counters
+    raise RuntimeError("Xray restarted during StatsService sampling; delaying this report.")
+
+
 def update_totals(config, state):
-    update_xray_generation(state, read_xray_process_identity(config))
+    process_identity, stats = read_consistent_xray_snapshot(config)
+    update_xray_generation(state, process_identity)
     identities = resolve_source_emails(config)
-    stats = read_xray_stats(config)
     for source in config["sources"]:
         sid = source["source_id"]
         observed = stats.get(identities[sid])
