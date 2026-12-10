@@ -1455,6 +1455,13 @@ export async function handleMisubRequest(context) {
         Object.entries(cacheHeaders).forEach(([key, value]) => {
             headers[key] = value;
         });
+        if (managedTrafficInfo?.managed) {
+            // Traffic metadata is per-request; never let an intermediary cache stale counters.
+            headers['Cache-Control'] = 'no-store, no-cache, must-revalidate';
+            headers['CDN-Cache-Control'] = 'no-store';
+            headers['Pragma'] = 'no-cache';
+            headers['Expires'] = '0';
+        }
 
         // [Deferred Logging] Log Success for Base64 (Direct Return)
         if (!url.searchParams.has('callback_token') && !shouldSkipLogging) {
@@ -1582,6 +1589,13 @@ export async function handleMisubRequest(context) {
 
             Object.entries(resultHeaders).forEach(([k, v]) => responseHeaders.set(k, v));
             Object.entries(cacheHeaders).forEach(([key, value]) => responseHeaders.set(key, value));
+            if (managedTrafficInfo?.managed) {
+                // Preserve the live Subscription-Userinfo value for managed traffic accounts.
+                responseHeaders.set('Cache-Control', 'no-store, no-cache, must-revalidate');
+                responseHeaders.set('CDN-Cache-Control', 'no-store');
+                responseHeaders.set('Pragma', 'no-cache');
+                responseHeaders.set('Expires', '0');
+            }
 
             if (!url.searchParams.has('callback_token') && !shouldSkipLogging) {
                 const clientIp =
