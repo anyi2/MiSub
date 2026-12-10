@@ -32,24 +32,30 @@ jobs:
           cache: npm
 
       - name: Setup Python
+        id: setup-python
         uses: actions/setup-python@v5
         with:
           python-version: "3.12"
 
       - name: Install dependencies
+        id: install-deps
         run: npm ci
 
       - name: Run unit tests
         run: npm run test:run
 
       - name: Lint
+        if: ${{ always() && steps.install-deps.outcome == 'success' }}
         run: npm run lint
 
       - name: Build
+        if: ${{ always() && steps.install-deps.outcome == 'success' }}
         run: npm run build
 
       - name: Compile Agent
+        if: ${{ always() && steps.setup-python.outcome == 'success' }}
         run: python -m py_compile agent/misub_agent.py
 
       - name: Test Agent state and JSONC parsing
+        if: ${{ always() && steps.setup-python.outcome == 'success' }}
         run: python -m unittest discover -s tests/agent -v
