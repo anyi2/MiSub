@@ -259,6 +259,7 @@ def update_xray_generation(state, current_identity):
 def initial_state(config):
     return {
         "version": 1,
+        "agent_id": config["agent_id"],
         "sequence": 0,
         "xray_instance_id": None,
         "sources": {
@@ -408,6 +409,12 @@ def main():
     state = read_json(state_path)
     if state.get("version") != 1 or not isinstance(state.get("sources"), dict):
         print("Agent state is invalid. Refusing to overwrite it.", file=sys.stderr)
+        return 2
+    if state.get("agent_id") != config["agent_id"]:
+        print(
+            "Agent state belongs to a different Agent identity. Use its dedicated state file or create a new Agent identity.",
+            file=sys.stderr,
+        )
         return 2
 
     if args.once:
