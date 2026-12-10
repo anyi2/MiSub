@@ -33,6 +33,9 @@ CREATE TABLE IF NOT EXISTS traffic_sources (
     UNIQUE (agent_id, id)
 );
 
+CREATE UNIQUE INDEX IF NOT EXISTS idx_traffic_agents_active_name
+    ON traffic_agents(name) WHERE enabled = 1;
+
 CREATE INDEX IF NOT EXISTS idx_traffic_sources_account
     ON traffic_sources(account_id, enabled);
 CREATE INDEX IF NOT EXISTS idx_traffic_sources_agent
