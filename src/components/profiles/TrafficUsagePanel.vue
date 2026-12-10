@@ -169,6 +169,7 @@
             generatedConfig.value = JSON.stringify(agentConfig, null, 2);
             generatedInstallCommand.value = [
                 'umask 077',
+                'set +o history',
                 "cat > /root/misub-agent-config.json <<'MISUB_AGENT_CONFIG'",
                 generatedConfig.value,
                 'MISUB_AGENT_CONFIG',
