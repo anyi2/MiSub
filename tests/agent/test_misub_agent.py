@@ -215,13 +215,16 @@ class TrafficMigrationTests(unittest.TestCase):
     def test_cumulative_report_upsert_is_monotonic_and_idempotent(self):
         self.report(1, 100, 200, "payload-1")
         self.assertEqual(self.usage(), (100, 200, 1))
-        # Same sequence (network retry) cannot overwrite the accepted snapshot.
-        self.report(1, 999, 999, "payload-1")
+        # Exact same sequence and payload is a safe network retry.
+        self.report(1, 100, 200, "payload-1")
         self.assertEqual(self.usage(), (100, 200, 1))
-        # Older sequence also cannot overwrite.
-        self.report(0, 1, 1, "payload-0")
+        # Reusing a sequence with changed payload cannot overwrite the accepted snapshot.
+        self.report(1, 999, 999, "mutated-payload")
         self.assertEqual(self.usage(), (100, 200, 1))
         self.report(2, 300, 400, "payload-2")
+        self.assertEqual(self.usage(), (300, 400, 2))
+        # A delayed older report cannot overwrite a newer cumulative snapshot.
+        self.report(1, 50, 50, "old-payload")
         self.assertEqual(self.usage(), (300, 400, 2))
 
     def test_revoked_agent_cannot_write_new_usage_but_history_remains(self):
@@ -240,6 +243,19 @@ class TrafficMigrationTests(unittest.TestCase):
             """
         ).fetchone()
         self.assertEqual(totals, (100, 200))
+
+    def test_disabled_account_rejects_new_source_reports(self):
+        self.db.execute("UPDATE traffic_accounts SET enabled=0 WHERE id='account-a'")
+        allowed = self.db.execute(
+            """
+            SELECT s.id
+            FROM traffic_sources s
+            INNER JOIN traffic_accounts a ON a.id=s.account_id AND a.enabled=1
+            WHERE s.agent_id=? AND s.enabled=1 AND s.id IN (?)
+            """,
+            ("agent-a", "source-a"),
+        ).fetchall()
+        self.assertEqual(allowed, [])
 
     def test_active_agent_names_are_case_insensitively_unique(self):
         with self.assertRaises(sqlite3.IntegrityError):
