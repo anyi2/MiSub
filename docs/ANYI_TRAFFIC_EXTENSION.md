@@ -6,7 +6,7 @@
 - An yi changes are developed on `anyi/traffic-integration` and feature branches.
 - Do not point the production Cloudflare Pages deployment at this branch before explicit review and deployment approval.
 - Prefer new files under `functions/modules/traffic/`, `functions/services/traffic-*.js`, `migrations/traffic/`, `agent/`, and dedicated UI components.
-- Every future upstream sync must review semantic changes in the three integration points below even when Git reports no textual conflict.
+- Every future upstream sync must review semantic changes in the four integration points below even when Git reports no textual conflict.
 
 ## Upstream synchronization workflow
 
@@ -44,6 +44,7 @@ Before pushing the rebased integration branch, review the three integration poin
 1. `functions/modules/api-router.js`: routes `POST /api/traffic/v1/report` before the admin-session gate; all `/api/traffic/*` management routes remain behind the existing admin auth gate.
 2. `functions/modules/subscription/main-handler.js`: for a Profile with an enabled managed account, use the D1 aggregate for `Subscription-Userinfo` and force MiSub-controlled output rather than third-party 302 redirects. Profiles without managed accounts retain the existing airport UserInfo aggregation.
 3. `src/components/profiles/ProfileCard.vue`: mounts the standalone traffic panel; no traffic business logic belongs in the card.
+4. `src/i18n/messages.js`: adds Chinese and English strings under `profiles.traffic`; keep both locales in sync when adding or changing panel labels.
 
 ## Data semantics
 
