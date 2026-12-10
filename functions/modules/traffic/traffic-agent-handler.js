@@ -153,12 +153,10 @@ export async function handleTrafficAgentReport(request, env) {
         db
             .prepare(
                 `UPDATE traffic_agents
-                 SET last_sequence = CASE WHEN last_sequence < ? THEN ? ELSE last_sequence END,
-                     last_payload_hash = CASE WHEN last_sequence < ? THEN ? ELSE last_payload_hash END,
-                     last_seen_at = ?, updated_at = ?
-                 WHERE id = ? AND enabled = 1`
+                 SET last_sequence = ?, last_payload_hash = ?, last_seen_at = ?, updated_at = ?
+                 WHERE id = ? AND enabled = 1 AND last_sequence < ?`
             )
-            .bind(sequence, sequence, sequence, payloadHash, receivedAt, receivedAt, agentId),
+            .bind(sequence, payloadHash, receivedAt, receivedAt, agentId, sequence),
         ...normalizedSources.map((source) =>
             db
                 .prepare(
@@ -214,6 +212,31 @@ export async function handleTrafficAgentReport(request, env) {
         }
         console.error('[Traffic Agent] Report transaction failed:', error?.message || 'database error');
         return responseError('Report could not be stored.', 503, 'REPORT_STORE_FAILED');
+    }
+
+    const latest = await db
+        .prepare(
+            `SELECT enabled, last_sequence, last_payload_hash
+             FROM traffic_agents WHERE id = ? LIMIT 1`
+        )
+        .bind(agentId)
+        .first();
+
+    if (!latest || Number(latest.enabled) !== 1) {
+        return responseError('Agent was disabled while processing the report.', 401, 'AGENT_REVOKED');
+    }
+    if (Number(latest.last_sequence) > sequence) {
+        return responseError('A newer Agent report was already accepted.', 409, 'STALE_SEQUENCE');
+    }
+    if (
+        Number(latest.last_sequence) !== sequence ||
+        !constantTimeEqual(latest.last_payload_hash, payloadHash)
+    ) {
+        return responseError(
+            'Agent sequence was concurrently reused with a different report payload.',
+            409,
+            'SEQUENCE_REUSED'
+        );
     }
 
     return createJsonResponse({
