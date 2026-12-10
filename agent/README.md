@@ -22,7 +22,9 @@ For the initial ShanDun-De pilot, the selector is port 443 and level 1. It must 
 
 ## Install
 
-Place the generated JSON on the target VPS using a root-only file (mode 0600), for example `/root/misub-agent-config.json`. Then run the installer from this branch:
+In the MiSub Profile traffic panel, use **复制一键安装命令** and paste the complete command into an SSH session on `ShanDun-De`. The command embeds the one-time config through a root-only heredoc, downloads the installer from this feature branch, performs local preflight checks, and removes the temporary config after a successful start. No file upload or editor is required.
+
+For manual operation, place the generated JSON in a root-only file (mode 0600), then run:
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/anyi2/MiSub/anyi/traffic-integration/agent/install.sh -o /root/misub-agent-install.sh
