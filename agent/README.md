@@ -8,7 +8,7 @@ The first adapter reads only the local Xray StatsService and reports cumulative 
 - Xray API must stay at `127.0.0.1:10085`.
 - A source is resolved locally by `inbound_port` + `user_level`; exactly one VLESS user must match.
 - Xray email/UUID never leaves the VPS and is not printed to logs.
-- Agent state is stored atomically at `/var/lib/misub-agent/state.json`.
+- Agent state is stored atomically in an Agent-specific file such as `/var/lib/misub-agent/state-agent_xxx.json`; replacing an Agent identity never reuses another Agent's sequence or counters.
 - First initialization snapshots current Xray counters as the baseline; pre-install traffic is not charged to the new Agent.
 - Xray process identity is sampled from systemd and `/proc`; a service restart resets only raw baselines, never accumulated totals. Counter decreases remain a fallback reset detector.
 - A pending report is persisted before HTTPS transmission. Failed reports are retried with the same sequence.
@@ -30,7 +30,7 @@ chmod 700 /root/misub-agent-install.sh
 bash /root/misub-agent-install.sh /root/misub-agent-config.json --initialize-state
 ```
 
-The installer refuses unexpected hostnames (default: `ShanDun-De`), checks the local StatsService, and does not alter Xray or firewall configuration. Subsequent upgrades must omit `--initialize-state`; the installer preserves an existing state file.
+The installer refuses unexpected hostnames (default: `ShanDun-De`), checks the local StatsService, and does not alter Xray or firewall configuration. The installer stages and validates the new config first, then replaces the live files only after the local StatsService preflight passes. A failed service restart restores the previous config, Agent program and systemd unit. Subsequent upgrades preserve the existing Agent-specific state file.
 
 ## Operations
 
@@ -40,7 +40,7 @@ journalctl -u misub-agent -n 100 --no-pager
 systemctl restart misub-agent
 ```
 
-Do not delete the state file while the Agent is in service. Back it up before replacing the VPS. A missing state is a hard stop by design; start a fresh Agent identity if the state cannot be recovered.
+Do not delete the state file while the Agent is in service. Back it up before replacing the VPS. A missing state is a hard stop by design. If the state cannot be recovered, disable the old Agent and create a fresh Agent identity; the new identity receives its own state file while the old D1 usage remains counted.
 
 ## Limitations
 
