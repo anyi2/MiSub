@@ -228,7 +228,7 @@ function buildUserInfoHeaderFromSubscriptions(
                   : 0,
     };
 
-    return safeUserInfo.total > 0 || safeUserInfo.expire > 0
+    return safeUserInfo.total > 0
         ? `upload=${safeUserInfo.upload}; download=${safeUserInfo.download}; total=${safeUserInfo.total}; expire=${safeUserInfo.expire}`
         : null;
 }
