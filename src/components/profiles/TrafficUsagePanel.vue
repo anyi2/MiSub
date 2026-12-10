@@ -23,6 +23,7 @@
     const generatedInstallCommand = ref('');
     const notice = ref('');
     let refreshTimer = null;
+    let refreshGeneration = 0;
 
     const progress = computed(() => {
         if (!account.value || !account.value.totalBytes) return 0;
@@ -56,23 +57,26 @@
     };
 
     async function refresh() {
-        if (loading.value) return;
+        const generation = ++refreshGeneration;
+        const profileId = props.profile.id;
         loading.value = true;
         error.value = '';
         try {
             const result = await api.get(
-                `/api/traffic/accounts?profileId=${encodeURIComponent(props.profile.id)}`
+                `/api/traffic/accounts?profileId=${encodeURIComponent(profileId)}`
             );
+            if (generation !== refreshGeneration || profileId !== props.profile.id) return;
             account.value = result?.account || null;
             totalGiB.value = account.value
                 ? String(Number(account.value.totalBytes || 0) / (1024 ** 3))
                 : '';
             loaded.value = true;
         } catch (err) {
+            if (generation !== refreshGeneration || profileId !== props.profile.id) return;
             error.value = err?.message || t('profiles.traffic.readFailed');
             loaded.value = false;
         } finally {
-            loading.value = false;
+            if (generation === refreshGeneration) loading.value = false;
         }
     }
 
@@ -230,10 +234,15 @@
     watch(
         () => props.profile.id,
         () => {
+            refreshGeneration += 1;
+            loading.value = false;
             account.value = null;
             totalGiB.value = '';
             loaded.value = false;
             error.value = '';
+            generatedConfig.value = '';
+            generatedInstallCommand.value = '';
+            notice.value = '';
             if (isOpen.value) refresh();
         }
     );
