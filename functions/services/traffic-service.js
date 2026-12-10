@@ -45,7 +45,7 @@ export function buildTrafficUserInfoHeader({
     const download = safeTrafficBytes(downloadBytes, 'download');
     const total = safeTrafficBytes(totalBytes, 'total');
     const expiry = safeTrafficBytes(expire, 'expire');
-    if (total === 0 && expiry === 0) return null;
+    if (upload === 0 && download === 0 && total === 0 && expiry === 0) return null;
     return `upload=${upload}; download=${download}; total=${total}; expire=${expiry}`;
 }
 
