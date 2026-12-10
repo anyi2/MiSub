@@ -28,7 +28,18 @@ describe('Anyi traffic service helpers', () => {
         ).toBe('upload=10; download=20; total=100; expire=0');
     });
 
-    it('omits UserInfo only when quota and expiry are both unset', () => {
+    it('emits usage-only UserInfo for unlimited accounts', () => {
+        expect(
+            buildTrafficUserInfoHeader({
+                uploadBytes: 10,
+                downloadBytes: 20,
+                totalBytes: 0,
+                expire: 0,
+            })
+        ).toBe('upload=10; download=20; total=0; expire=0');
+    });
+
+    it('omits UserInfo only when usage, quota, and expiry are all unset', () => {
         expect(buildTrafficUserInfoHeader()).toBeNull();
     });
 
