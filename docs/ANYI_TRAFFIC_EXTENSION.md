@@ -31,8 +31,10 @@
 - `total_bytes = 0` means unlimited; `Profile.expiresAt` remains the expiry authority.
 - Managed and external UserInfo modes do not mix. Managed mode uses only Agent reports; external airport subscription usage is not included. Do not enable a managed account for a mixed group unless all traffic sources are measured by registered Agents.
 - Agent reports are cumulative snapshots with monotonically increasing sequence numbers. The Agent row stores the latest sequence and payload hash, making retries idempotent without an unbounded report history table.
-- Offline Agents keep the latest trusted usage snapshot.
+- Offline or revoked Agents keep the latest trusted usage snapshot in the Profile quota; revocation only blocks future reports.
+- A Profile's managed account counts only its directly bound Agent sources. Nested child Profiles are not automatically folded into the parent account.
 - No automatic expiry reset or usage reset is implemented.
+- Quota is reporting/display only in this phase; exceeding total does not yet disable Xray users or nodes.
 
 ## D1 migration
 
