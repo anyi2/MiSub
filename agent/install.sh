@@ -134,6 +134,28 @@ PY
 python3 "$TMP_AGENT" --config "$TMP_CONFIG" --check
 
 if [[ ! -f "$STATE_FILE" ]]; then
+  CURRENT_AGENT_ID="$(python3 - "$TMP_CONFIG" <<'PY'
+import json, sys
+with open(sys.argv[1], encoding="utf-8") as stream:
+    print(json.load(stream)["agent_id"])
+PY
+)"
+  PREVIOUS_AGENT_ID=""
+  if [[ -f "$CONFIG_DEST" ]]; then
+    PREVIOUS_AGENT_ID="$(python3 - "$CONFIG_DEST" <<'PY'
+import json, sys
+with open(sys.argv[1], encoding="utf-8") as stream:
+    print(json.load(stream).get("agent_id", ""))
+PY
+)"
+  fi
+
+  if [[ -n "$PREVIOUS_AGENT_ID" && "$PREVIOUS_AGENT_ID" == "$CURRENT_AGENT_ID" ]]; then
+    echo "拒绝重置同一 Agent 的累计状态：状态文件已丢失。" >&2
+    echo "请恢复原状态文件，或在 MiSub 中停用旧 Agent 并创建新的 Agent 身份。" >&2
+    exit 4
+  fi
+
   if [[ "$INITIALIZE_STATE" != "--initialize-state" ]]; then
     echo "该 Agent 尚无独立累计状态，需要首次初始化：" >&2
     echo "bash install.sh ${CONFIG_SOURCE} --initialize-state" >&2
