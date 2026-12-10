@@ -148,7 +148,7 @@
                 'curl -fsSL https://raw.githubusercontent.com/anyi2/MiSub/anyi/traffic-integration/agent/install.sh -o /root/misub-agent-install.sh',
                 'chmod 700 /root/misub-agent-install.sh',
                 'bash /root/misub-agent-install.sh /root/misub-agent-config.json --initialize-state',
-            ].join('\\n');
+            ].join('\n');
             agentName.value = '';
             sourceLabel.value = '';
             notice.value = 'Agent 已创建。Token 只显示这一次，请复制保存；MiSub 不保存明文 Token。';
