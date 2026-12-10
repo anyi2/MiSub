@@ -8,6 +8,27 @@
 - Prefer new files under `functions/modules/traffic/`, `functions/services/traffic-*.js`, `migrations/traffic/`, `agent/`, and dedicated UI components.
 - Every future upstream sync must review semantic changes in the three integration points below even when Git reports no textual conflict.
 
+## Upstream synchronization workflow
+
+Add the upstream remote once:
+
+```bash
+git remote add upstream https://github.com/imzyb/MiSub.git
+```
+
+For every upstream release:
+
+```bash
+git fetch upstream
+git switch main
+git merge --ff-only upstream/main
+git push origin main
+git switch anyi/traffic-integration
+git rebase main
+```
+
+Before pushing the rebased integration branch, review the three integration points listed below and rerun the traffic-specific tests, upstream test suite, lint, build, and Agent tests. If the remote feature branch is already shared, use `git push --force-with-lease` only after coordinating with its reviewers. Never force-push `main`.
+
 ## New files
 
 - `migrations/traffic/0001_traffic_accounts.sql`: dedicated D1 schema.
