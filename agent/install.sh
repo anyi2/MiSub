@@ -143,6 +143,20 @@ if [[ ! -f "$STATE_FILE" ]]; then
   STATE_CREATED=1
 fi
 
+# Reject corrupt or cross-Agent state before touching a live installation.
+python3 - "$STATE_FILE" "$TMP_CONFIG" <<'PY'
+import json, sys
+state_path, config_path = sys.argv[1:]
+with open(config_path, encoding="utf-8") as stream:
+    config = json.load(stream)
+with open(state_path, encoding="utf-8") as stream:
+    state = json.load(stream)
+if state.get("version") != 1 or state.get("agent_id") != config.get("agent_id"):
+    raise SystemExit("Agent state does not match this Agent identity.")
+if not isinstance(state.get("sources"), dict):
+    raise SystemExit("Agent state sources are invalid.")
+PY
+
 # Preserve the prior working installation so a failed restart can roll back.
 if [[ -f "$AGENT_DEST" ]]; then
   install -m 0755 "$AGENT_DEST" "$TMP_PREV_AGENT"
