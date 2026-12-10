@@ -433,7 +433,7 @@ def main():
         )
         return 2
 
-    if state.get("version") != 1 or not isinstance(state.get("sources"), dict):
+    if not isinstance(state, dict) or state.get("version") != 1 or not isinstance(state.get("sources"), dict):
         print("Agent state is invalid. Refusing to overwrite it.", file=sys.stderr)
         return 2
     if state.get("agent_id") != config["agent_id"]:
