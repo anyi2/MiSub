@@ -102,22 +102,36 @@ export async function handleTrafficAgentReport(request, env) {
         return responseError('Unauthorized', 401, 'UNAUTHORIZED');
     }
 
+    const canonicalPayload = JSON.stringify({
+        agent_id: agentId,
+        sequence,
+        sources: [...normalizedSources].sort((a, b) => a.sourceId.localeCompare(b.sourceId)),
+    });
+    const payloadHash = await sha256Hex(canonicalPayload);
+
     const lastSequence = Number(agent.last_sequence) || 0;
     if (sequence <= lastSequence) {
         const prior = await db
             .prepare(
-                `SELECT sequence FROM traffic_agent_reports
+                `SELECT sequence, payload_hash FROM traffic_agent_reports
                  WHERE agent_id = ? AND sequence = ? LIMIT 1`
             )
             .bind(agentId, sequence)
             .first();
-        if (prior) {
+        if (prior && constantTimeEqual(prior.payload_hash, payloadHash)) {
             return createJsonResponse({
                 success: true,
                 status: 'duplicate',
                 sequence,
                 accepted_sources: 0,
             });
+        }
+        if (prior) {
+            return responseError(
+                'An Agent sequence cannot be reused with a different report payload.',
+                409,
+                'SEQUENCE_REUSED'
+            );
         }
         return responseError('Report sequence is stale.', 409, 'STALE_SEQUENCE');
     }
@@ -141,12 +155,6 @@ export async function handleTrafficAgentReport(request, env) {
     }
 
     const receivedAt = new Date().toISOString();
-    const canonicalPayload = JSON.stringify({
-        agent_id: agentId,
-        sequence,
-        sources: [...normalizedSources].sort((a, b) => a.sourceId.localeCompare(b.sourceId)),
-    });
-    const payloadHash = await sha256Hex(canonicalPayload);
 
     const statements = [
         db
@@ -192,19 +200,26 @@ export async function handleTrafficAgentReport(request, env) {
     } catch (error) {
         const duplicate = await db
             .prepare(
-                `SELECT sequence FROM traffic_agent_reports
+                `SELECT sequence, payload_hash FROM traffic_agent_reports
                  WHERE agent_id = ? AND sequence = ? LIMIT 1`
             )
             .bind(agentId, sequence)
             .first()
             .catch(() => null);
-        if (duplicate) {
+        if (duplicate && constantTimeEqual(duplicate.payload_hash, payloadHash)) {
             return createJsonResponse({
                 success: true,
                 status: 'duplicate',
                 sequence,
                 accepted_sources: 0,
             });
+        }
+        if (duplicate) {
+            return responseError(
+                'An Agent sequence cannot be reused with a different report payload.',
+                409,
+                'SEQUENCE_REUSED'
+            );
         }
         console.error('[Traffic Agent] Report transaction failed:', error?.message || 'database error');
         return responseError('Report could not be stored.', 503, 'REPORT_STORE_FAILED');
