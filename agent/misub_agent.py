@@ -189,6 +189,30 @@ def read_xray_stats(config):
     return counters
 
 
+def seed_initial_baselines(state, config, identities, stats):
+    """Capture current Xray counters as a starting baseline without charging past usage."""
+    for source in config["sources"]:
+        source_id = source["source_id"]
+        observed = stats.get(identities[source_id])
+        if not observed:
+            continue
+        slot = state["sources"].setdefault(
+            source_id,
+            {"last_raw_upload": None, "last_raw_download": None, "total_upload": 0, "total_download": 0},
+        )
+        if "uplink" in observed:
+            slot["last_raw_upload"] = observed["uplink"]
+        if "downlink" in observed:
+            slot["last_raw_download"] = observed["downlink"]
+
+
+def prime_initial_baselines(config, state):
+    update_xray_generation(state, read_xray_process_identity(config))
+    identities = resolve_source_emails(config)
+    stats = read_xray_stats(config)
+    seed_initial_baselines(state, config, identities, stats)
+
+
 def read_xray_process_identity(config):
     """Return a stable identity for the current systemd-managed Xray process, if available."""
     service = str(config.get("xray_service", "xray.service")).strip()
@@ -372,8 +396,10 @@ def main():
         if state_path.exists():
             print("State already exists; refusing to overwrite it.", file=sys.stderr)
             return 2
-        atomic_write_json(state_path, initial_state(config))
-        print("Initial Agent state created.")
+        state = initial_state(config)
+        prime_initial_baselines(config, state)
+        atomic_write_json(state_path, state)
+        print("Initial Agent state created with current counters as baseline.")
         return 0
 
     if not state_path.exists():
