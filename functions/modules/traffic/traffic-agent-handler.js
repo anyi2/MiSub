@@ -1,0 +1,220 @@
+import {
+    constantTimeEqual,
+    getTrafficDatabase,
+    safeTrafficBytes,
+    sha256Hex,
+    TrafficServiceError,
+} from '../../services/traffic-service.js';
+import { createJsonResponse, readJsonWithLimit } from '../utils.js';
+
+function responseError(message, status, code) {
+    return createJsonResponse({ success: false, error: message, code }, status);
+}
+
+function getBearerToken(request) {
+    const authorization = request.headers.get('Authorization') || '';
+    const match = authorization.match(/^Bearer\s+([A-Za-z0-9._~-]{32,256})$/i);
+    return match ? match[1] : '';
+}
+
+function validIsoDate(value) {
+    return typeof value === 'string' && value.length <= 40 && Number.isFinite(Date.parse(value));
+}
+
+export async function handleTrafficAgentReport(request, env) {
+    if (request.method !== 'POST') {
+        return responseError('Method Not Allowed', 405, 'METHOD_NOT_ALLOWED');
+    }
+
+    const token = getBearerToken(request);
+    if (!token) return responseError('Unauthorized', 401, 'UNAUTHORIZED');
+
+    let body;
+    try {
+        body = await readJsonWithLimit(request, 64 * 1024);
+    } catch (error) {
+        return responseError(
+            error?.status === 413 ? 'Report body too large.' : 'Invalid JSON body.',
+            error?.status || 400,
+            'INVALID_BODY'
+        );
+    }
+
+    const agentId = typeof body?.agent_id === 'string' ? body.agent_id.trim() : '';
+    const sequence = body?.sequence;
+    const sources = body?.sources;
+    if (!agentId || agentId.length > 100) {
+        return responseError('Invalid agent_id.', 400, 'INVALID_AGENT');
+    }
+    if (!Number.isSafeInteger(sequence) || sequence < 1) {
+        return responseError('sequence must be a positive safe integer.', 400, 'INVALID_SEQUENCE');
+    }
+    if (!Array.isArray(sources) || sources.length < 1 || sources.length > 50) {
+        return responseError('sources must contain between 1 and 50 entries.', 400, 'INVALID_SOURCES');
+    }
+    if (body.reported_at !== undefined && !validIsoDate(body.reported_at)) {
+        return responseError('reported_at must be a valid ISO date.', 400, 'INVALID_TIMESTAMP');
+    }
+
+    const seen = new Set();
+    const normalizedSources = [];
+    try {
+        for (const source of sources) {
+            const sourceId = typeof source?.source_id === 'string' ? source.source_id.trim() : '';
+            if (!sourceId || sourceId.length > 120 || seen.has(sourceId)) {
+                return responseError('Invalid or duplicate source_id.', 400, 'INVALID_SOURCE_ID');
+            }
+            seen.add(sourceId);
+            normalizedSources.push({
+                sourceId,
+                uploadBytes: safeTrafficBytes(source.upload_bytes, 'upload_bytes'),
+                downloadBytes: safeTrafficBytes(source.download_bytes, 'download_bytes'),
+            });
+        }
+    } catch (error) {
+        if (error instanceof TrafficServiceError) {
+            return responseError(error.message, error.status, error.code);
+        }
+        return responseError('Invalid source counters.', 400, 'INVALID_COUNTER');
+    }
+
+    let db;
+    try {
+        db = getTrafficDatabase(env);
+    } catch (error) {
+        return responseError(error.message, error.status || 503, error.code || 'D1_UNAVAILABLE');
+    }
+
+    const agent = await db
+        .prepare(
+            `SELECT id, token_hash, enabled, last_sequence
+             FROM traffic_agents WHERE id = ? LIMIT 1`
+        )
+        .bind(agentId)
+        .first();
+
+    if (!agent || Number(agent.enabled) !== 1) {
+        return responseError('Agent is unknown or disabled.', 401, 'AGENT_REVOKED');
+    }
+
+    const suppliedHash = await sha256Hex(token);
+    if (!constantTimeEqual(suppliedHash, agent.token_hash)) {
+        return responseError('Unauthorized', 401, 'UNAUTHORIZED');
+    }
+
+    const lastSequence = Number(agent.last_sequence) || 0;
+    if (sequence <= lastSequence) {
+        const prior = await db
+            .prepare(
+                `SELECT sequence FROM traffic_agent_reports
+                 WHERE agent_id = ? AND sequence = ? LIMIT 1`
+            )
+            .bind(agentId, sequence)
+            .first();
+        if (prior) {
+            return createJsonResponse({
+                success: true,
+                status: 'duplicate',
+                sequence,
+                accepted_sources: 0,
+            });
+        }
+        return responseError('Report sequence is stale.', 409, 'STALE_SEQUENCE');
+    }
+
+    const sourceIds = normalizedSources.map((source) => source.sourceId);
+    const placeholders = sourceIds.map(() => '?').join(',');
+    const sourceResult = await db
+        .prepare(
+            `SELECT id FROM traffic_sources
+             WHERE agent_id = ? AND enabled = 1 AND id IN (${placeholders})`
+        )
+        .bind(agentId, ...sourceIds)
+        .all();
+    const allowedIds = new Set((sourceResult?.results || []).map((row) => row.id));
+    if (allowedIds.size !== sourceIds.length) {
+        return responseError(
+            'One or more sources are not enabled for this agent.',
+            403,
+            'SOURCE_NOT_ALLOWED'
+        );
+    }
+
+    const receivedAt = new Date().toISOString();
+    const canonicalPayload = JSON.stringify({
+        agent_id: agentId,
+        sequence,
+        sources: [...normalizedSources].sort((a, b) => a.sourceId.localeCompare(b.sourceId)),
+    });
+    const payloadHash = await sha256Hex(canonicalPayload);
+
+    const statements = [
+        db
+            .prepare(
+                `INSERT INTO traffic_agent_reports (agent_id, sequence, payload_hash, reported_at)
+                 VALUES (?, ?, ?, ?)`
+            )
+            .bind(agentId, sequence, payloadHash, receivedAt),
+        db
+            .prepare(
+                `UPDATE traffic_agents
+                 SET last_sequence = CASE WHEN last_sequence < ? THEN ? ELSE last_sequence END,
+                     last_seen_at = ?, updated_at = ?
+                 WHERE id = ? AND enabled = 1`
+            )
+            .bind(sequence, sequence, receivedAt, receivedAt, agentId),
+        ...normalizedSources.map((source) =>
+            db
+                .prepare(
+                    `INSERT INTO traffic_usage
+                        (agent_id, source_id, upload_bytes, download_bytes, sequence, reported_at)
+                     VALUES (?, ?, ?, ?, ?, ?)
+                     ON CONFLICT(agent_id, source_id) DO UPDATE SET
+                        upload_bytes = excluded.upload_bytes,
+                        download_bytes = excluded.download_bytes,
+                        sequence = excluded.sequence,
+                        reported_at = excluded.reported_at
+                     WHERE excluded.sequence > traffic_usage.sequence`
+                )
+                .bind(
+                    agentId,
+                    source.sourceId,
+                    source.uploadBytes,
+                    source.downloadBytes,
+                    sequence,
+                    receivedAt
+                )
+        ),
+    ];
+
+    try {
+        await db.batch(statements);
+    } catch (error) {
+        const duplicate = await db
+            .prepare(
+                `SELECT sequence FROM traffic_agent_reports
+                 WHERE agent_id = ? AND sequence = ? LIMIT 1`
+            )
+            .bind(agentId, sequence)
+            .first()
+            .catch(() => null);
+        if (duplicate) {
+            return createJsonResponse({
+                success: true,
+                status: 'duplicate',
+                sequence,
+                accepted_sources: 0,
+            });
+        }
+        console.error('[Traffic Agent] Report transaction failed:', error?.message || 'database error');
+        return responseError('Report could not be stored.', 503, 'REPORT_STORE_FAILED');
+    }
+
+    return createJsonResponse({
+        success: true,
+        status: 'accepted',
+        sequence,
+        accepted_sources: normalizedSources.length,
+        server_time: receivedAt,
+    });
+}
