@@ -1,5 +1,5 @@
 <script setup>
-    import { computed, onMounted, ref, watch } from 'vue';
+    import { computed, ref, watch } from 'vue';
     import { api } from '../../lib/http.js';
 
     const props = defineProps({
@@ -7,6 +7,8 @@
     });
 
     const loading = ref(true);
+    const loaded = ref(false);
+    const isOpen = ref(false);
     const saving = ref(false);
     const creatingAgent = ref(false);
     const error = ref('');
@@ -64,7 +66,13 @@
             error.value = err?.message || '读取流量账户失败';
         } finally {
             loading.value = false;
+            loaded.value = true;
         }
+    }
+
+    function handleToggle(event) {
+        isOpen.value = Boolean(event?.target?.open);
+        if (isOpen.value && !loaded.value) refresh();
     }
 
     async function saveAccount() {
@@ -181,12 +189,19 @@
         }
     }
 
-    onMounted(refresh);
-    watch(() => props.profile.id, refresh);
+    watch(
+        () => props.profile.id,
+        () => {
+            account.value = null;
+            loaded.value = false;
+            error.value = '';
+            if (isOpen.value) refresh();
+        }
+    );
 </script>
 
 <template>
-    <details class="mt-4 rounded-lg border border-sky-200/70 bg-sky-50/60 p-3 text-sm dark:border-sky-400/20 dark:bg-sky-500/5">
+    <details @toggle="handleToggle" class="mt-4 rounded-lg border border-sky-200/70 bg-sky-50/60 p-3 text-sm dark:border-sky-400/20 dark:bg-sky-500/5">
         <summary class="cursor-pointer select-none font-semibold text-sky-900 dark:text-sky-200">
             流量管理
             <span v-if="account" class="ml-2 text-xs font-normal text-sky-700 dark:text-sky-300">
