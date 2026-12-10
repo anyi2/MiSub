@@ -128,6 +128,7 @@
                 report_url: reportUrl,
                 xray_binary: '/usr/local/bin/xray',
                 xray_api: '127.0.0.1:10085',
+                xray_service: 'xray.service',
                 xray_config_path: '/usr/local/etc/xray/config.json',
                 poll_interval_seconds: 15,
                 state_path: '/var/lib/misub-agent/state.json',
