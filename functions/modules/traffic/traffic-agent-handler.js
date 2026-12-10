@@ -133,8 +133,10 @@ export async function handleTrafficAgentReport(request, env) {
     const placeholders = sourceIds.map(() => '?').join(',');
     const sourceResult = await db
         .prepare(
-            `SELECT id FROM traffic_sources
-             WHERE agent_id = ? AND enabled = 1 AND id IN (${placeholders})`
+            `SELECT s.id
+             FROM traffic_sources s
+             INNER JOIN traffic_accounts a ON a.id = s.account_id AND a.enabled = 1
+             WHERE s.agent_id = ? AND s.enabled = 1 AND s.id IN (${placeholders})`
         )
         .bind(agentId, ...sourceIds)
         .all();
