@@ -9,6 +9,7 @@ The first adapter reads only the local Xray StatsService and reports cumulative 
 - A source is resolved locally by `inbound_port` + `user_level`; exactly one VLESS user must match.
 - Xray email/UUID never leaves the VPS and is not printed to logs.
 - Agent state is stored atomically at `/var/lib/misub-agent/state.json`.
+- First initialization snapshots current Xray counters as the baseline; pre-install traffic is not charged to the new Agent.
 - Xray process identity is sampled from systemd and `/proc`; a service restart resets only raw baselines, never accumulated totals. Counter decreases remain a fallback reset detector.
 - A pending report is persisted before HTTPS transmission. Failed reports are retried with the same sequence.
 - If the state file is missing or invalid, the service stops rather than reporting zero over existing cloud totals.
