@@ -87,7 +87,7 @@ export async function handleTrafficAgentReport(request, env) {
 
     const agent = await db
         .prepare(
-            `SELECT id, token_hash, enabled, last_sequence
+            `SELECT id, token_hash, enabled, last_sequence, last_payload_hash
              FROM traffic_agents WHERE id = ? LIMIT 1`
         )
         .bind(agentId)
@@ -111,14 +111,7 @@ export async function handleTrafficAgentReport(request, env) {
 
     const lastSequence = Number(agent.last_sequence) || 0;
     if (sequence <= lastSequence) {
-        const prior = await db
-            .prepare(
-                `SELECT sequence, payload_hash FROM traffic_agent_reports
-                 WHERE agent_id = ? AND sequence = ? LIMIT 1`
-            )
-            .bind(agentId, sequence)
-            .first();
-        if (prior && constantTimeEqual(prior.payload_hash, payloadHash)) {
+        if (sequence === lastSequence && constantTimeEqual(agent.last_payload_hash, payloadHash)) {
             return createJsonResponse({
                 success: true,
                 status: 'duplicate',
@@ -126,7 +119,7 @@ export async function handleTrafficAgentReport(request, env) {
                 accepted_sources: 0,
             });
         }
-        if (prior) {
+        if (sequence === lastSequence) {
             return responseError(
                 'An Agent sequence cannot be reused with a different report payload.',
                 409,
@@ -159,18 +152,13 @@ export async function handleTrafficAgentReport(request, env) {
     const statements = [
         db
             .prepare(
-                `INSERT INTO traffic_agent_reports (agent_id, sequence, payload_hash, reported_at)
-                 VALUES (?, ?, ?, ?)`
-            )
-            .bind(agentId, sequence, payloadHash, receivedAt),
-        db
-            .prepare(
                 `UPDATE traffic_agents
                  SET last_sequence = CASE WHEN last_sequence < ? THEN ? ELSE last_sequence END,
+                     last_payload_hash = CASE WHEN last_sequence < ? THEN ? ELSE last_payload_hash END,
                      last_seen_at = ?, updated_at = ?
                  WHERE id = ? AND enabled = 1`
             )
-            .bind(sequence, sequence, receivedAt, receivedAt, agentId),
+            .bind(sequence, sequence, sequence, payloadHash, receivedAt, receivedAt, agentId),
         ...normalizedSources.map((source) =>
             db
                 .prepare(
@@ -198,15 +186,18 @@ export async function handleTrafficAgentReport(request, env) {
     try {
         await db.batch(statements);
     } catch (error) {
-        const duplicate = await db
+        const latest = await db
             .prepare(
-                `SELECT sequence, payload_hash FROM traffic_agent_reports
-                 WHERE agent_id = ? AND sequence = ? LIMIT 1`
+                `SELECT last_sequence, last_payload_hash FROM traffic_agents
+                 WHERE id = ? LIMIT 1`
             )
-            .bind(agentId, sequence)
+            .bind(agentId)
             .first()
             .catch(() => null);
-        if (duplicate && constantTimeEqual(duplicate.payload_hash, payloadHash)) {
+        if (
+            Number(latest?.last_sequence) === sequence &&
+            constantTimeEqual(latest?.last_payload_hash, payloadHash)
+        ) {
             return createJsonResponse({
                 success: true,
                 status: 'duplicate',
@@ -214,7 +205,7 @@ export async function handleTrafficAgentReport(request, env) {
                 accepted_sources: 0,
             });
         }
-        if (duplicate) {
+        if (Number(latest?.last_sequence) === sequence) {
             return responseError(
                 'An Agent sequence cannot be reused with a different report payload.',
                 409,
