@@ -9,7 +9,7 @@
         profile: { type: Object, required: true },
     });
 
-    const loading = ref(true);
+    const loading = ref(false);
     const loaded = ref(false);
     const isOpen = ref(false);
     const saving = ref(false);
