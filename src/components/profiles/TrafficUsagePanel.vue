@@ -176,7 +176,7 @@
                 xray_service: 'xray.service',
                 xray_config_path: '/usr/local/etc/xray/config.json',
                 poll_interval_seconds: 15,
-                state_path: '/var/lib/misub-agent/state.json',
+                state_path: `/var/lib/misub-agent/state-${result.agent.id}.json`,
                 sources: [
                     {
                         source_id: result.source.id,
