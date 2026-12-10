@@ -33,6 +33,32 @@ class JsoncParserTests(unittest.TestCase):
 
 
 class CounterPersistenceTests(unittest.TestCase):
+    def test_initial_baseline_does_not_charge_pre_agent_traffic(self):
+        config = {"sources": [{"source_id": "source-a"}]}
+        state = {
+            "sources": {
+                "source-a": {
+                    "last_raw_upload": None,
+                    "last_raw_download": None,
+                    "total_upload": 0,
+                    "total_download": 0,
+                }
+            }
+        }
+        misub_agent.seed_initial_baselines(
+            state,
+            config,
+            {"source-a": "private@xray.invalid"},
+            {"private@xray.invalid": {"uplink": 500, "downlink": 900}},
+        )
+        self.assertEqual(state["sources"]["source-a"]["last_raw_upload"], 500)
+        self.assertEqual(state["sources"]["source-a"]["last_raw_download"], 900)
+        self.assertEqual(state["sources"]["source-a"]["total_upload"], 0)
+        self.assertEqual(state["sources"]["source-a"]["total_download"], 0)
+
+        raw, total = misub_agent.add_counter_delta(500, 540, 0)
+        self.assertEqual((raw, total), (540, 40))
+
     def test_initial_sample_uses_current_counter_as_first_baseline(self):
         raw, total = misub_agent.add_counter_delta(None, 128, 0)
         self.assertEqual(raw, 128)
