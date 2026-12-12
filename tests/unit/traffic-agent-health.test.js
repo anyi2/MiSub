@@ -6,7 +6,8 @@ const TOKEN = 'unit-test-agent-token-0123456789-abcdef';
 const AGENT_ID = 'agent_health_test';
 const SOURCE_ID = 'source_health_test';
 
-function createDatabase({ enabled = 1, sources = [{ id: SOURCE_ID }] } = {}) {
+async function createEnv({ enabled = 1, sources = [{ id: SOURCE_ID }] } = {}) {
+    const tokenHash = await sha256Hex(TOKEN);
     const statements = [];
     const batch = vi.fn();
     const db = {
@@ -15,12 +16,12 @@ function createDatabase({ enabled = 1, sources = [{ id: SOURCE_ID }] } = {}) {
         prepare(sql) {
             statements.push(sql);
             return {
-                bind(...values) {
+                bind() {
                     if (sql.includes('FROM traffic_agents')) {
                         return {
                             first: async () => ({
                                 id: AGENT_ID,
-                                token_hash: this.tokenHash,
+                                token_hash: tokenHash,
                                 enabled,
                             }),
                         };
@@ -32,32 +33,8 @@ function createDatabase({ enabled = 1, sources = [{ id: SOURCE_ID }] } = {}) {
                     }
                     throw new Error('Unexpected SQL statement.');
                 },
-                tokenHash: undefined,
             };
         },
-    };
-    return db;
-}
-
-async function createEnv(options = {}) {
-    const db = createDatabase(options);
-    const tokenHash = await sha256Hex(TOKEN);
-    const originalPrepare = db.prepare.bind(db);
-    db.prepare = (sql) => {
-        const statement = originalPrepare(sql);
-        if (sql.includes('FROM traffic_agents')) {
-            const originalBind = statement.bind;
-            statement.bind = (...values) => {
-                const bound = originalBind(...values);
-                bound.first = async () => ({
-                    id: AGENT_ID,
-                    token_hash: tokenHash,
-                    enabled: options.enabled ?? 1,
-                });
-                return bound;
-            };
-        }
-        return statement;
     };
     return { MISUB_DB: db, db };
 }
@@ -89,7 +66,7 @@ describe('Traffic Agent read-only health preflight', () => {
         expect(env.db.statements.every((sql) => !/\\b(INSERT|UPDATE|DELETE)\\b/i.test(sql))).toBe(true);
     });
 
-    it('rejects a missing bearer token', async () => {
+    it('rejects a missing bearer token without querying D1', async () => {
         const env = await createEnv();
         const response = await handleTrafficAgentHealth(makeRequest({ token: '' }), env);
         const body = await response.json();
@@ -97,6 +74,19 @@ describe('Traffic Agent read-only health preflight', () => {
         expect(response.status).toBe(401);
         expect(body.code).toBe('UNAUTHORIZED');
         expect(env.db.statements).toHaveLength(0);
+    });
+
+    it('rejects an incorrect bearer token', async () => {
+        const env = await createEnv();
+        const response = await handleTrafficAgentHealth(
+            makeRequest({ token: 'incorrect-agent-token-0123456789-abcdef' }),
+            env
+        );
+        const body = await response.json();
+
+        expect(response.status).toBe(401);
+        expect(body.code).toBe('UNAUTHORIZED');
+        expect(env.db.batch).not.toHaveBeenCalled();
     });
 
     it('rejects a disabled Agent', async () => {
