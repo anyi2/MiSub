@@ -9,6 +9,7 @@ import sys
 import time
 import urllib.error
 import urllib.request
+from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -360,6 +361,69 @@ def post_report(config, report):
         raise RuntimeError("MiSub report endpoint HTTP " + str(error.code))
 
 
+
+
+def build_health_url(config):
+    """Derive the read-only health URL from the configured report endpoint."""
+    parsed = urlsplit(str(config["report_url"]))
+    expected_path = "/api/traffic/v1/report"
+    if (
+        parsed.scheme != "https"
+        or not parsed.netloc
+        or parsed.username is not None
+        or parsed.password is not None
+        or parsed.path.rstrip("/") != expected_path
+    ):
+        raise ValueError("report_url must use the MiSub HTTPS traffic report endpoint.")
+
+    query = [(key, value) for key, value in parse_qsl(parsed.query, keep_blank_values=True)
+             if key != "agent_id"]
+    query.append(("agent_id", str(config["agent_id"])))
+    health_path = parsed.path[: -len("report")] + "health"
+    return urlunsplit((parsed.scheme, parsed.netloc, health_path, urlencode(query), ""))
+
+
+def check_remote_health(config):
+    """Authenticate against MiSub and verify enabled source bindings without writing usage."""
+    request = urllib.request.Request(
+        build_health_url(config),
+        headers={
+            "Authorization": "Bearer " + config["token"],
+            "Accept": "application/json",
+            "User-Agent": "MiSub-Agent/1",
+        },
+        method="GET",
+    )
+    try:
+        with urllib.request.urlopen(request, timeout=15) as response:
+            payload = json.loads(response.read().decode("utf-8") or "{}")
+            if response.status != 200 or not payload.get("success"):
+                raise RuntimeError("MiSub rejected the Agent preflight.")
+    except urllib.error.HTTPError as error:
+        if error.code in (401, 403):
+            raise RuntimeError("MiSub rejected the Agent identity or source bindings.")
+        raise RuntimeError("MiSub Agent preflight HTTP " + str(error.code))
+    except urllib.error.URLError as error:
+        raise RuntimeError("MiSub Agent preflight network request failed.") from error
+    except (OSError, ValueError, json.JSONDecodeError) as error:
+        raise RuntimeError("MiSub Agent preflight response was invalid or unavailable.") from error
+
+    if payload.get("agent_id") != config["agent_id"]:
+        raise RuntimeError("MiSub Agent preflight returned a different Agent identity.")
+
+    enabled_ids = payload.get("enabled_source_ids")
+    if (
+        not isinstance(enabled_ids, list)
+        or any(not isinstance(source_id, str) for source_id in enabled_ids)
+    ):
+        raise RuntimeError("MiSub Agent preflight returned invalid source bindings.")
+
+    configured_ids = [source["source_id"] for source in config["sources"]]
+    if sorted(enabled_ids) != sorted(configured_ids):
+        raise RuntimeError("MiSub enabled source bindings do not match the local Agent configuration.")
+
+    return payload
+
 def save_state(config, state):
     atomic_write_json(config["state_path"], state)
 
@@ -407,7 +471,8 @@ def main():
             [config["xray_binary"], "api", "statsquery", "--server=" + config["xray_api"], "-pattern", "user>>>"],
             check=True, capture_output=True, text=True, timeout=12,
         )
-        print("MiSub Agent preflight OK: local StatsService and source selectors are valid.")
+        check_remote_health(config)
+        print("MiSub Agent preflight OK: local StatsService, Agent authentication, and source bindings are valid.")
         return 0
 
     state_path = Path(config["state_path"])
