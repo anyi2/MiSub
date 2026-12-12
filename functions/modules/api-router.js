@@ -110,7 +110,11 @@ export async function handleApiRequest(request, env, context = null) {
         return await handleExternalApiRequest(request, env);
     }
 
-    // Anyi traffic Agent endpoint: authenticated only by its dedicated bearer token.
+    // Anyi traffic Agent endpoints: authenticated only by their dedicated bearer token.
+    if (path === '/traffic/v1/health') {
+        const { handleTrafficAgentHealth } = await import('./traffic/traffic-agent-handler.js');
+        return await handleTrafficAgentHealth(request, env);
+    }
     if (path === '/traffic/v1/report') {
         const { handleTrafficAgentReport } = await import('./traffic/traffic-agent-handler.js');
         return await handleTrafficAgentReport(request, env);
