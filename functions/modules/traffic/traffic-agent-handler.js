@@ -257,3 +257,71 @@ export async function handleTrafficAgentReport(request, env) {
         server_time: receivedAt,
     });
 }
+
+/**
+ * Read-only preflight for a newly provisioned Agent.
+ * Authenticates the one-time bearer token and verifies its enabled source bindings.
+ * This endpoint never increments sequence numbers or writes traffic usage.
+ */
+export async function handleTrafficAgentHealth(request, env) {
+    if (request.method !== 'GET') {
+        return responseError('Method Not Allowed', 405, 'METHOD_NOT_ALLOWED');
+    }
+
+    const token = getBearerToken(request);
+    if (!token) return responseError('Unauthorized', 401, 'UNAUTHORIZED');
+
+    const agentId = new URL(request.url).searchParams.get('agent_id')?.trim() || '';
+    if (!agentId || agentId.length > 100) {
+        return responseError('Invalid agent_id.', 400, 'INVALID_AGENT');
+    }
+
+    let db;
+    try {
+        db = getTrafficDatabase(env);
+    } catch (error) {
+        return responseError('Traffic database is unavailable.', 503, 'D1_UNAVAILABLE');
+    }
+
+    try {
+        const agent = await db
+            .prepare('SELECT id, token_hash, enabled FROM traffic_agents WHERE id = ? LIMIT 1')
+            .bind(agentId)
+            .first();
+
+        if (!agent || Number(agent.enabled) !== 1) {
+            return responseError('Agent is unknown or disabled.', 401, 'AGENT_REVOKED');
+        }
+
+        const suppliedHash = await sha256Hex(token);
+        if (!constantTimeEqual(suppliedHash, agent.token_hash)) {
+            return responseError('Unauthorized', 401, 'UNAUTHORIZED');
+        }
+
+        const result = await db
+            .prepare(
+                `SELECT s.id
+                 FROM traffic_sources s
+                 INNER JOIN traffic_accounts a ON a.id = s.account_id AND a.enabled = 1
+                 WHERE s.agent_id = ? AND s.enabled = 1
+                 ORDER BY s.id`
+            )
+            .bind(agentId)
+            .all();
+
+        const enabledSourceIds = (result?.results || []).map((row) => row.id);
+        if (enabledSourceIds.length === 0) {
+            return responseError('Agent has no enabled traffic sources.', 403, 'SOURCE_NOT_ALLOWED');
+        }
+
+        return createJsonResponse({
+            success: true,
+            status: 'ready',
+            agent_id: agentId,
+            enabled_source_ids: enabledSourceIds,
+        });
+    } catch (error) {
+        console.error('[Traffic Agent] Health preflight failed:', error?.message || 'database error');
+        return responseError('Agent preflight could not be completed.', 503, 'PREFLIGHT_UNAVAILABLE');
+    }
+}
