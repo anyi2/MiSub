@@ -196,7 +196,7 @@
                 "cat > /root/misub-agent-config.json <<'MISUB_AGENT_CONFIG'",
                 generatedConfig.value,
                 'MISUB_AGENT_CONFIG',
-                'curl -fsSL https://raw.githubusercontent.com/anyi2/MiSub/0635de4b58c1dc95a9a1f3f95999b8005b1d42e0/agent/install.sh -o /root/misub-agent-install.sh && chmod 700 /root/misub-agent-install.sh && bash /root/misub-agent-install.sh /root/misub-agent-config.json --initialize-state',
+                'curl -fsSL https://raw.githubusercontent.com/anyi2/MiSub/55f12e5c08faa4db93e949badb25127ece22c5bd/agent/install.sh -o /root/misub-agent-install.sh && chmod 700 /root/misub-agent-install.sh && bash /root/misub-agent-install.sh /root/misub-agent-config.json --initialize-state',
             ].join('\n');
             agentName.value = '';
             sourceLabel.value = '';
