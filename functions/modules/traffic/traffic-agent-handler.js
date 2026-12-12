@@ -8,7 +8,16 @@ import {
 import { createJsonResponse, readJsonWithLimit } from '../utils.js';
 
 function responseError(message, status, code) {
-    return createJsonResponse({ success: false, error: message, code }, status);
+    return createJsonResponse(
+        { success: false, error: message, code },
+        status,
+        {
+            'Cache-Control': 'no-store, no-cache, must-revalidate',
+            'CDN-Cache-Control': 'no-store',
+            Pragma: 'no-cache',
+            Expires: '0',
+        }
+    );
 }
 
 function getBearerToken(request) {
@@ -314,12 +323,21 @@ export async function handleTrafficAgentHealth(request, env) {
             return responseError('Agent has no enabled traffic sources.', 403, 'SOURCE_NOT_ALLOWED');
         }
 
-        return createJsonResponse({
-            success: true,
-            status: 'ready',
-            agent_id: agentId,
-            enabled_source_ids: enabledSourceIds,
-        });
+        return createJsonResponse(
+            {
+                success: true,
+                status: 'ready',
+                agent_id: agentId,
+                enabled_source_ids: enabledSourceIds,
+            },
+            200,
+            {
+                'Cache-Control': 'no-store, no-cache, must-revalidate',
+                'CDN-Cache-Control': 'no-store',
+                Pragma: 'no-cache',
+                Expires: '0',
+            }
+        );
     } catch (error) {
         console.error('[Traffic Agent] Health preflight failed:', error?.message || 'database error');
         return responseError('Agent preflight could not be completed.', 503, 'PREFLIGHT_UNAVAILABLE');
