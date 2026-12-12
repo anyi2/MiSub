@@ -24,6 +24,7 @@ fi
 
 command -v python3 >/dev/null
 command -v curl >/dev/null
+command -v sha256sum >/dev/null
 XRAY_BIN="/usr/local/bin/xray"
 if [[ ! -x "$XRAY_BIN" ]]; then
   echo "未找到 ${XRAY_BIN}，拒绝安装。" >&2
@@ -36,7 +37,10 @@ STATE_DIR="/var/lib/misub-agent"
 CONFIG_DEST="${CONFIG_DIR}/config.json"
 AGENT_DEST="${INSTALL_DIR}/misub_agent.py"
 UNIT_DEST="/etc/systemd/system/misub-agent.service"
-RAW_BASE="https://raw.githubusercontent.com/anyi2/MiSub/anyi/traffic-integration/agent"
+AGENT_RELEASE_REF="a76151f69d4abcd75d434a03fbf85d1b9ccd43b7"
+RAW_BASE="https://raw.githubusercontent.com/anyi2/MiSub/${AGENT_RELEASE_REF}/agent"
+EXPECTED_AGENT_SHA256="81fa91035fb6c095363961d288de41e89ea6cd6cffd44ae40c41a29ac738f234"
+EXPECTED_UNIT_SHA256="8e4d6146a6c219e4bb4a7f798f7588d64501f92b1e0097f4d59e085d3254a7a5"
 
 install -d -m 0755 "$INSTALL_DIR"
 install -d -m 0700 "$CONFIG_DIR" "$STATE_DIR"
@@ -101,6 +105,23 @@ trap cleanup EXIT
 # preflight checks (including the local StatsService call) have succeeded.
 curl -fsSL "${RAW_BASE}/misub_agent.py" -o "$TMP_AGENT"
 curl -fsSL "${RAW_BASE}/misub-agent.service" -o "$TMP_UNIT"
+verify_sha256() {
+  local file="$1"
+  local expected="$2"
+  local label="$3"
+  local actual
+  actual="$(sha256sum "$file" | cut -d ' ' -f1)"
+  if [[ "$actual" != "$expected" ]]; then
+    echo "${label} 校验失败，拒绝安装。" >&2
+    echo "Expected SHA-256: ${expected}" >&2
+    echo "Actual SHA-256:   ${actual}" >&2
+    exit 1
+  fi
+}
+
+verify_sha256 "$TMP_AGENT" "$EXPECTED_AGENT_SHA256" "MiSub Agent"
+verify_sha256 "$TMP_UNIT" "$EXPECTED_UNIT_SHA256" "MiSub systemd unit"
+echo "MiSub Agent and systemd unit checksum verification passed."
 python3 -m py_compile "$TMP_AGENT"
 install -m 0600 "$CONFIG_SOURCE" "$TMP_CONFIG"
 

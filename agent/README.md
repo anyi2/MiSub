@@ -22,15 +22,17 @@ For the initial ShanDun-De pilot, the selector is port 443 and level 1. It must 
 
 ## Install
 
-In the MiSub Profile traffic panel, use **复制一键安装命令** and paste the complete command into an SSH session on `ShanDun-De`. The command embeds the one-time config through a root-only heredoc, downloads the installer from this feature branch, performs local preflight checks, and removes the temporary config after a successful start. No file upload or editor is required.
+In the MiSub Profile traffic panel, use **复制一键安装命令** and paste the complete command into an SSH session on `ShanDun-De`. The command embeds the one-time config through a root-only heredoc, downloads the installer from an immutable commit pinned by the Profile panel, performs local preflight checks, and removes the temporary config after a successful start. No file upload or editor is required.
 
 For manual operation, place the generated JSON in a root-only file (mode 0600), then run:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/anyi2/MiSub/anyi/traffic-integration/agent/install.sh -o /root/misub-agent-install.sh
+curl -fsSL https://raw.githubusercontent.com/anyi2/MiSub/0635de4b58c1dc95a9a1f3f95999b8005b1d42e0/agent/install.sh -o /root/misub-agent-install.sh
 chmod 700 /root/misub-agent-install.sh
 bash /root/misub-agent-install.sh /root/misub-agent-config.json --initialize-state
 ```
+
+The installer verifies the SHA-256 checksums of the pinned Agent and systemd unit before installation. The release reference is an immutable Git commit, not a moving branch. To upgrade Agent assets, update the release commit and both expected checksums together.
 
 The installer refuses unexpected hostnames (default: `ShanDun-De`), checks the local StatsService, and does not alter Xray or firewall configuration. The installer stages and validates the new config first, then replaces the live files only after the local StatsService preflight passes. A failed service restart restores the previous config, Agent program and systemd unit. Subsequent upgrades preserve the existing Agent-specific state file.
 
