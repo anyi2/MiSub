@@ -2,6 +2,7 @@ import json
 import sqlite3
 import sys
 import tempfile
+import urllib.error
 import unittest
 from unittest.mock import patch
 from pathlib import Path
@@ -168,6 +169,90 @@ class CounterPersistenceTests(unittest.TestCase):
         self.assertEqual(resolved, {"source-test": "private@xray.invalid"})
 
 
+
+
+class RemoteHealthPreflightTests(unittest.TestCase):
+    def setUp(self):
+        self.config = {
+            "agent_id": "agent_test-01",
+            "token": "one-time-token-that-is-long-enough-for-bearer-auth",
+            "report_url": "https://misub.example.test/api/traffic/v1/report",
+            "sources": [
+                {"source_id": "source_a", "inbound_port": 443, "user_level": 1},
+            ],
+        }
+
+    def test_builds_read_only_health_url_from_report_endpoint(self):
+        self.assertEqual(
+            misub_agent.build_health_url(self.config),
+            "https://misub.example.test/api/traffic/v1/health?agent_id=agent_test-01",
+        )
+
+    def test_rejects_report_urls_outside_the_misub_https_endpoint(self):
+        config = {**self.config, "report_url": "http://misub.example.test/collect"}
+        with self.assertRaises(ValueError):
+            misub_agent.build_health_url(config)
+
+    def test_accepts_matching_agent_and_enabled_source_bindings(self):
+        class Response:
+            status = 200
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *_args):
+                return False
+
+            def read(self):
+                return json.dumps({
+                    "success": True,
+                    "status": "ready",
+                    "agent_id": "agent_test-01",
+                    "enabled_source_ids": ["source_a"],
+                }).encode("utf-8")
+
+        with patch.object(misub_agent.urllib.request, "urlopen", return_value=Response()) as open_url:
+            result = misub_agent.check_remote_health(self.config)
+
+        request = open_url.call_args.args[0]
+        self.assertEqual(request.method, "GET")
+        self.assertEqual(request.full_url, misub_agent.build_health_url(self.config))
+        self.assertEqual(
+            request.get_header("Authorization"),
+            "Bearer " + self.config["token"],
+        )
+        self.assertEqual(result["status"], "ready")
+
+    def test_rejects_source_binding_mismatch_without_submitting_usage(self):
+        class Response:
+            status = 200
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *_args):
+                return False
+
+            def read(self):
+                return json.dumps({
+                    "success": True,
+                    "status": "ready",
+                    "agent_id": "agent_test-01",
+                    "enabled_source_ids": ["different_source"],
+                }).encode("utf-8")
+
+        with patch.object(misub_agent.urllib.request, "urlopen", return_value=Response()) as open_url:
+            with self.assertRaisesRegex(RuntimeError, "source bindings"):
+                misub_agent.check_remote_health(self.config)
+        self.assertEqual(open_url.call_count, 1)
+
+    def test_rejects_invalid_or_revoked_bearer_token(self):
+        error = urllib.error.HTTPError(
+            misub_agent.build_health_url(self.config), 401, "Unauthorized", {}, None
+        )
+        with patch.object(misub_agent.urllib.request, "urlopen", side_effect=error):
+            with self.assertRaisesRegex(RuntimeError, "identity or source bindings"):
+                misub_agent.check_remote_health(self.config)
 
 
 class TrafficMigrationTests(unittest.TestCase):
