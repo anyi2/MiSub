@@ -62,6 +62,7 @@ describe('Traffic Agent read-only health preflight', () => {
             agent_id: AGENT_ID,
             enabled_source_ids: [SOURCE_ID],
         });
+        expect(response.headers.get('Cache-Control')).toContain('no-store');
         expect(env.db.batch).not.toHaveBeenCalled();
         expect(env.db.statements.every((sql) => !/\\b(INSERT|UPDATE|DELETE)\\b/i.test(sql))).toBe(true);
     });
