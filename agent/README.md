@@ -27,14 +27,14 @@ In the MiSub Profile traffic panel, use **复制一键安装命令** and paste t
 For manual operation, place the generated JSON in a root-only file (mode 0600), then run:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/anyi2/MiSub/0635de4b58c1dc95a9a1f3f95999b8005b1d42e0/agent/install.sh -o /root/misub-agent-install.sh
+curl -fsSL https://raw.githubusercontent.com/anyi2/MiSub/55f12e5c08faa4db93e949badb25127ece22c5bd/agent/install.sh -o /root/misub-agent-install.sh
 chmod 700 /root/misub-agent-install.sh
 bash /root/misub-agent-install.sh /root/misub-agent-config.json --initialize-state
 ```
 
 The installer verifies the SHA-256 checksums of the pinned Agent and systemd unit before installation. The release reference is an immutable Git commit, not a moving branch. To upgrade Agent assets, update the release commit and both expected checksums together.
 
-The installer refuses unexpected hostnames (default: `ShanDun-De`), checks the local StatsService, and does not alter Xray or firewall configuration. The installer stages and validates the new config first, then replaces the live files only after the local StatsService preflight passes. A failed service restart restores the previous config, Agent program and systemd unit. Subsequent upgrades preserve the existing Agent-specific state file.
+Before any installation changes, the installer verifies the local StatsService and performs a read-only HTTPS preflight against MiSub using the one-time Agent token. MiSub verifies that the Agent and every configured source are still enabled; this request does not write usage or advance the report sequence. The installer refuses unexpected hostnames (default: `ShanDun-De`) and does not alter Xray or firewall configuration. The installer stages and validates the new config first, then replaces the live files only after the local StatsService preflight passes. A failed service restart restores the previous config, Agent program and systemd unit. Subsequent upgrades preserve the existing Agent-specific state file.
 
 ## Operations
 

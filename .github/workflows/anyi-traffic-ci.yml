@@ -60,7 +60,7 @@ jobs:
         run: npm ci
 
       - name: Run traffic service unit tests
-        run: npx vitest run tests/unit/traffic-service.test.js
+        run: npx vitest run tests/unit/traffic-service.test.js tests/unit/traffic-agent-health.test.js
 
       - name: Lint
         run: npm run lint
