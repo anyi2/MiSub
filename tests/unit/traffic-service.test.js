@@ -95,7 +95,7 @@ describe('managed subscription response headers', () => {
         const headers = buildManagedTrafficResponseHeaders({}, null, 24);
 
         expect(headers.has('Subscription-Userinfo')).toBe(false);
-        expect(headers.has('Profile-Update-Interval')).toBe(false);
+        expect(headers.get('Profile-Update-Interval')).toBe('24');
         expect(headers.get('Cache-Control')).toBe('no-store, no-cache, must-revalidate');
         expect(headers.get('CDN-Cache-Control')).toBe('no-store');
     });
