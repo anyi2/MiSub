@@ -1,8 +1,33 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
     applyNodeTransformPipeline,
+    ensureRegionInfo,
     makeComparator,
 } from '../../functions/utils/node-transformer.js';
+
+describe('region metadata normalization', () => {
+    it('normalizes a localized region field to its region code', () => {
+        const result = ensureRegionInfo({
+            name: 'HK Node 01',
+            region: '香港',
+            regionZh: '香港',
+        });
+
+        expect(result.region).toBe('HK');
+        expect(result.regionZh).toBe('香港');
+    });
+
+    it('preserves an existing region code while retaining the localized name', () => {
+        const result = ensureRegionInfo({
+            name: 'Hong Kong Node 01',
+            region: 'hk',
+            regionZh: '香港',
+        });
+
+        expect(result.region).toBe('HK');
+        expect(result.regionZh).toBe('香港');
+    });
+});
 
 describe('applyNodeTransformPipeline filters', () => {
     const nodes = [
