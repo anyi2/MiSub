@@ -77,6 +77,24 @@ export function buildManagedTrafficResponseHeaders(
     return responseHeaders;
 }
 
+/**
+ * Convert the renderer's update interval (seconds) to the protocol header's
+ * unit (hours). Round up so the client is not instructed to refresh sooner
+ * than the configured renderer interval.
+ */
+export function getProfileUpdateIntervalHoursFromSeconds(updateIntervalSeconds) {
+    const seconds =
+        updateIntervalSeconds === undefined ||
+        updateIntervalSeconds === null ||
+        updateIntervalSeconds === '' ||
+        updateIntervalSeconds === 0
+            ? 86400
+            : Number(updateIntervalSeconds);
+
+    if (!Number.isSafeInteger(seconds) || seconds <= 0) return 24;
+    return Math.max(1, Math.ceil(seconds / 3600));
+}
+
 export async function sha256Hex(value) {
     const bytes = new TextEncoder().encode(String(value));
     const digest = await crypto.subtle.digest('SHA-256', bytes);
