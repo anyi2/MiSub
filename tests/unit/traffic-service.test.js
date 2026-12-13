@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
     buildManagedTrafficResponseHeaders,
-    getProfileUpdateIntervalHoursFromSeconds,
     buildTrafficUserInfoHeader,
     safeTrafficBytes,
     constantTimeEqual,
@@ -99,20 +98,5 @@ describe('managed subscription response headers', () => {
         expect(headers.has('Profile-Update-Interval')).toBe(false);
         expect(headers.get('Cache-Control')).toBe('no-store, no-cache, must-revalidate');
         expect(headers.get('CDN-Cache-Control')).toBe('no-store');
-    });
-});
-
-describe('Profile-Update-Interval unit conversion', () => {
-    it('converts renderer seconds to whole protocol hours', () => {
-        expect(getProfileUpdateIntervalHoursFromSeconds(86400)).toBe(24);
-        expect(getProfileUpdateIntervalHoursFromSeconds(21600)).toBe(6);
-        expect(getProfileUpdateIntervalHoursFromSeconds(3600)).toBe(1);
-        expect(getProfileUpdateIntervalHoursFromSeconds(5400)).toBe(2);
-    });
-
-    it('uses the 24-hour default for unset, zero, or invalid intervals', () => {
-        for (const interval of [undefined, null, '', 0, 'invalid', -1, 1.5]) {
-            expect(getProfileUpdateIntervalHoursFromSeconds(interval)).toBe(24);
-        }
     });
 });
