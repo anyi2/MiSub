@@ -279,21 +279,23 @@ export function matchesRegexRules(name, rules) {
 }
 
 export function ensureRegionInfo(record, enableEmoji = false) {
-    if (record.regionZh) return record;
-
-    // 优先使用预解析的元数据
-    let regionZh = record.metadata?.regionZh || extractNodeRegion(record.name);
-    let regionCode = record.metadata?.region || '';
+    // Keep already-parsed Chinese names, but still normalize the region code.
+    // Some parsers populate both fields with the localized name, while rename
+    // templates rely on `region` being an ISO-style code (for example, HK).
+    let regionZh = record.regionZh || record.metadata?.regionZh || extractNodeRegion(record.name);
+    const existingRegion = String(record.region || record.metadata?.region || '').trim();
 
     if (regionZh === '其他' && record.server) {
         regionZh = extractNodeRegion(record.server);
     }
 
-    if (!regionCode) {
-        regionCode = toRegionCode(regionZh);
-    }
+    const regionCode = /^[A-Za-z]{2,3}$/.test(existingRegion)
+        ? existingRegion.toUpperCase()
+        : toRegionCode(existingRegion || regionZh);
 
-    const emoji = enableEmoji ? record.metadata?.flag || getRegionEmoji(regionZh) : '';
+    const emoji = enableEmoji
+        ? record.emoji || record.metadata?.flag || getRegionEmoji(regionZh)
+        : record.emoji || '';
     return { ...record, region: regionCode, regionZh, emoji };
 }
 
