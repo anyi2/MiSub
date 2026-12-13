@@ -294,9 +294,13 @@ export function ensureRegionInfo(record, enableEmoji = false) {
             .map((value) => toRegionCode(String(value || '').trim()))
             .find((value) => /^[A-Z]{2,3}$/.test(value)) || toRegionCode(regionZh || existingRegion);
 
-    const emoji = enableEmoji
-        ? record.emoji || record.metadata?.flag || getRegionEmoji(regionZh)
-        : record.emoji || '';
+    // Preserve the previous behavior for records that already carried regionZh:
+    // enrich emoji only when region information is being derived for the first time.
+    const emoji = record.regionZh
+        ? record.emoji
+        : enableEmoji
+          ? record.metadata?.flag || getRegionEmoji(regionZh)
+          : '';
     return { ...record, region: regionCode, regionZh, emoji };
 }
 
