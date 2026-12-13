@@ -9,7 +9,7 @@ For Profiles with an enabled managed traffic account, MiSub builds the standard 
 - `Subscription-Userinfo: upload=<bytes>; download=<bytes>; total=<bytes>; expire=<unix-seconds>`
 - `Profile-Update-Interval: <hours>`
 
-The fields in `Subscription-Userinfo` are byte counts; `expire` is a Unix timestamp in seconds. A zero `total` means unlimited. A zero `expire` means no configured expiry. The parameters are separated by semicolon + space (`; `) for compatibility with clients whose parsers split on that exact pattern.
+The fields in `Subscription-Userinfo` are byte counts; `expire` is a Unix timestamp in seconds. A zero `total` means unlimited. A zero `expire` means no configured expiry. The parameters are separated by semicolon + space (`; `) for compatibility with clients whose parsers split on that exact pattern. `Profile-Update-Interval` is emitted independently of usage values. If upload, download, total, and expiry are all zero, MiSub omits `Subscription-Userinfo` rather than sending an all-zero header.
 
 Managed traffic responses must be dynamic. After format/template/cache headers are assembled, MiSub applies:
 
@@ -36,7 +36,7 @@ Do not infer that every client supports automatic background refresh or that all
 Use a real managed Profile subscription URL in a secure local shell. Do not paste or commit the URL, token, or full response body into GitHub issues.
 
 1. Fetch the subscription using a Shadowrocket-like User-Agent, a Clash User-Agent, and a sing-box User-Agent. Capture headers only.
-2. For every request, verify HTTP 200 and the presence/values of `Subscription-Userinfo` and `Profile-Update-Interval`.
+2. For direct MiSub responses, verify HTTP 200 and `Profile-Update-Interval`. Verify `Subscription-Userinfo` when at least one usage, quota, or expiry value is non-zero; its omission is expected when all four values are zero.
 3. Verify all four no-cache headers above. Confirm the reported upload/download values match the Profile traffic panel within the Agent reporting interval.
 4. Repeat after new traffic has been reported. The returned values must change without requiring a VPS Agent restart.
 5. Refresh each target app's subscription and compare its displayed usage/expiry to the Profile panel.
