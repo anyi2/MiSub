@@ -279,21 +279,28 @@ export function matchesRegexRules(name, rules) {
 }
 
 export function ensureRegionInfo(record, enableEmoji = false) {
-    if (record.regionZh) return record;
-
-    // 优先使用预解析的元数据
-    let regionZh = record.metadata?.regionZh || extractNodeRegion(record.name);
-    let regionCode = record.metadata?.region || '';
+    // Keep already-parsed Chinese names, but still normalize the region code.
+    // Some parsers populate both fields with the localized name, while rename
+    // templates rely on `region` being an ISO-style code (for example, HK).
+    let regionZh = record.regionZh || record.metadata?.regionZh || extractNodeRegion(record.name);
+    const existingRegion = String(record.region || record.metadata?.region || '').trim();
 
     if (regionZh === '其他' && record.server) {
         regionZh = extractNodeRegion(record.server);
     }
 
-    if (!regionCode) {
-        regionCode = toRegionCode(regionZh);
-    }
+    const regionCode =
+        [record.region, record.metadata?.region, regionZh]
+            .map((value) => toRegionCode(String(value || '').trim()))
+            .find((value) => /^[A-Z]{2,3}$/.test(value)) || toRegionCode(regionZh || existingRegion);
 
-    const emoji = enableEmoji ? record.metadata?.flag || getRegionEmoji(regionZh) : '';
+    // Preserve the previous behavior for records that already carried regionZh:
+    // enrich emoji only when region information is being derived for the first time.
+    const emoji = record.regionZh
+        ? record.emoji
+        : enableEmoji
+          ? record.metadata?.flag || getRegionEmoji(regionZh)
+          : '';
     return { ...record, region: regionCode, regionZh, emoji };
 }
 

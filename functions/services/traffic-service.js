@@ -49,6 +49,36 @@ export function buildTrafficUserInfoHeader({
     return `upload=${upload}; download=${download}; total=${total}; expire=${expiry}`;
 }
 
+/**
+ * Apply live managed-traffic metadata after all format/template/cache headers
+ * have been assembled. Managed counters are request-scoped and must never be
+ * served from browser, proxy, or CDN caches.
+ */
+export function buildManagedTrafficResponseHeaders(
+    headers = {},
+    userInfoHeader = null,
+    updateInterval = 24
+) {
+    const responseHeaders = new Headers(headers);
+
+    if (userInfoHeader) {
+        responseHeaders.set('Subscription-Userinfo', userInfoHeader);
+    }
+
+    // The refresh hint is independent of whether usage/expiry values are non-zero.
+    const parsedInterval = Number(updateInterval);
+    const safeInterval =
+        Number.isSafeInteger(parsedInterval) && parsedInterval > 0 ? parsedInterval : 24;
+    responseHeaders.set('Profile-Update-Interval', String(safeInterval));
+
+    responseHeaders.set('Cache-Control', 'no-store, no-cache, must-revalidate');
+    responseHeaders.set('CDN-Cache-Control', 'no-store');
+    responseHeaders.set('Pragma', 'no-cache');
+    responseHeaders.set('Expires', '0');
+
+    return responseHeaders;
+}
+
 export async function sha256Hex(value) {
     const bytes = new TextEncoder().encode(String(value));
     const digest = await crypto.subtle.digest('SHA-256', bytes);

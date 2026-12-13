@@ -1,8 +1,53 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
     applyNodeTransformPipeline,
+    ensureRegionInfo,
     makeComparator,
 } from '../../functions/utils/node-transformer.js';
+
+describe('region metadata normalization', () => {
+    it('normalizes a localized region field to its region code', () => {
+        const result = ensureRegionInfo({
+            name: 'HK Node 01',
+            region: '香港',
+            regionZh: '香港',
+        });
+
+        expect(result.region).toBe('HK');
+        expect(result.regionZh).toBe('香港');
+    });
+
+    it('preserves an existing region code while retaining the localized name', () => {
+        const result = ensureRegionInfo({
+            name: 'Hong Kong Node 01',
+            region: 'hk',
+            regionZh: '香港',
+        });
+
+        expect(result.region).toBe('HK');
+        expect(result.regionZh).toBe('香港');
+    });
+
+    it('does not add an emoji to records that already have localized region metadata', () => {
+        const result = ensureRegionInfo(
+            { name: 'Hong Kong Node 01', region: '香港', regionZh: '香港' },
+            true
+        );
+
+        expect(result.emoji).toBeUndefined();
+        expect(result.region).toBe('HK');
+    });
+
+    it('uses localized region metadata when the cached region field is not a code', () => {
+        const result = ensureRegionInfo({
+            name: 'HK Node 01',
+            region: '其他',
+            regionZh: '香港',
+        });
+
+        expect(result.region).toBe('HK');
+    });
+});
 
 describe('applyNodeTransformPipeline filters', () => {
     const nodes = [

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+    buildManagedTrafficResponseHeaders,
     buildTrafficUserInfoHeader,
     safeTrafficBytes,
     constantTimeEqual,
@@ -52,5 +53,50 @@ describe('Anyi traffic service helpers', () => {
         expect(constantTimeEqual('aabbcc', 'aabbcc')).toBe(true);
         expect(constantTimeEqual('aabbcc', 'aabbcd')).toBe(false);
         expect(constantTimeEqual('short', 'longer')).toBe(false);
+    });
+});
+
+describe('managed subscription response headers', () => {
+    it('emits the standard UserInfo fields with semicolon-space separators', () => {
+        const headers = buildManagedTrafficResponseHeaders(
+            {},
+            'upload=123; download=456; total=1024; expire=1798732800',
+            6
+        );
+
+        expect(headers.get('Subscription-Userinfo')).toBe(
+            'upload=123; download=456; total=1024; expire=1798732800'
+        );
+        expect(headers.get('Profile-Update-Interval')).toBe('6');
+    });
+
+    it('prevents browser, proxy, and CDN caching of managed traffic responses', () => {
+        const headers = buildManagedTrafficResponseHeaders(
+            { 'Content-Type': 'text/plain', 'Cache-Control': 'public, max-age=3600' },
+            'upload=1; download=2; total=3; expire=0',
+            24
+        );
+
+        expect(headers.get('Cache-Control')).toBe('no-store, no-cache, must-revalidate');
+        expect(headers.get('CDN-Cache-Control')).toBe('no-store');
+        expect(headers.get('Pragma')).toBe('no-cache');
+        expect(headers.get('Expires')).toBe('0');
+        expect(headers.get('Content-Type')).toBe('text/plain');
+    });
+
+    it('uses a safe 24-hour refresh interval for invalid settings', () => {
+        for (const interval of [0, -1, 'invalid', 1.5, Number.MAX_SAFE_INTEGER + 1]) {
+            const headers = buildManagedTrafficResponseHeaders({}, 'upload=1; download=2; total=3; expire=0', interval);
+            expect(headers.get('Profile-Update-Interval')).toBe('24');
+        }
+    });
+
+    it('still applies no-store when the managed account has no visible UserInfo values', () => {
+        const headers = buildManagedTrafficResponseHeaders({}, null, 24);
+
+        expect(headers.has('Subscription-Userinfo')).toBe(false);
+        expect(headers.get('Profile-Update-Interval')).toBe('24');
+        expect(headers.get('Cache-Control')).toBe('no-store, no-cache, must-revalidate');
+        expect(headers.get('CDN-Cache-Control')).toBe('no-store');
     });
 });

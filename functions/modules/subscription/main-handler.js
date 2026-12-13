@@ -1,5 +1,6 @@
 import { StorageFactory } from '../../storage-adapter.js';
 import {
+    buildManagedTrafficResponseHeaders,
     buildTrafficUserInfoHeader,
     getTrafficAccountForProfile,
 } from '../../services/traffic-service.js';
@@ -1299,10 +1300,17 @@ export async function handleMisubRequest(context) {
             nodeHeaders['Subscription-Userinfo'] = userInfoHeader;
             nodeHeaders['Profile-Update-Interval'] = String(config.UpdateInterval || 24);
         }
+        const finalNodeHeaders = managedTrafficInfo?.managed
+            ? buildManagedTrafficResponseHeaders(
+                  nodeHeaders,
+                  userInfoHeader,
+                  config.UpdateInterval || 24
+              )
+            : nodeHeaders;
         // [兼容性优化] 第三方转换后端对明文列表的支持通常比 Base64 更好。
         // 同时对于 Cloudflare 而言，明文输出更有利于其边缘节点的流式处理。
         return new Response(contentToReturn, {
-            headers: nodeHeaders,
+            headers: finalNodeHeaders,
         });
     }
 
@@ -1374,7 +1382,14 @@ export async function handleMisubRequest(context) {
                     Object.entries(rendered.headers || {}).forEach(([key, value]) =>
                         responseHeaders.set(key, value)
                     );
-                    return new Response(rendered.content, { headers: responseHeaders });
+                    const finalHeaders = managedTrafficInfo?.managed
+                        ? buildManagedTrafficResponseHeaders(
+                              responseHeaders,
+                              userInfoHeader,
+                              config.UpdateInterval || 24
+                          )
+                        : responseHeaders;
+                    return new Response(rendered.content, { headers: finalHeaders });
                 }
             } catch (err) {
                 console.warn(
@@ -1422,16 +1437,24 @@ export async function handleMisubRequest(context) {
         }
 
         // [重要修复] 使用手动构建出的 302 响应，以确保头部是可变的 (Mutable)
+        const redirectHeaders = new Headers({
+            Location: externalUrl.toString(),
+            'Cache-Control': 'no-store, no-cache',
+            'X-MiSub-Mode': 'external-redirect-v2',
+            ...(templateSource.kind === 'builtin'
+                ? { 'X-MiSub-Template-Warning': 'external-engine-ignores-builtin-template' }
+                : {}),
+        });
+        const finalRedirectHeaders = managedTrafficInfo?.managed
+            ? buildManagedTrafficResponseHeaders(
+                  redirectHeaders,
+                  null,
+                  config.UpdateInterval || 24
+              )
+            : redirectHeaders;
         return new Response(null, {
             status: 302,
-            headers: {
-                Location: externalUrl.toString(),
-                'Cache-Control': 'no-store, no-cache',
-                'X-MiSub-Mode': 'external-redirect-v2',
-                ...(templateSource.kind === 'builtin'
-                    ? { 'X-MiSub-Template-Warning': 'external-engine-ignores-builtin-template' }
-                    : {}),
-            },
+            headers: finalRedirectHeaders,
         });
     }
 
@@ -1455,13 +1478,13 @@ export async function handleMisubRequest(context) {
         Object.entries(cacheHeaders).forEach(([key, value]) => {
             headers[key] = value;
         });
-        if (managedTrafficInfo?.managed) {
-            // Traffic metadata is per-request; never let an intermediary cache stale counters.
-            headers['Cache-Control'] = 'no-store, no-cache, must-revalidate';
-            headers['CDN-Cache-Control'] = 'no-store';
-            headers['Pragma'] = 'no-cache';
-            headers['Expires'] = '0';
-        }
+        const finalHeaders = managedTrafficInfo?.managed
+            ? buildManagedTrafficResponseHeaders(
+                  headers,
+                  userInfoHeader,
+                  config.UpdateInterval || 24
+              )
+            : headers;
 
         // [Deferred Logging] Log Success for Base64 (Direct Return)
         if (!url.searchParams.has('callback_token') && !shouldSkipLogging) {
@@ -1497,7 +1520,7 @@ export async function handleMisubRequest(context) {
             }
         }
 
-        return new Response(base64EncodeUtf8(contentToEncode), { headers });
+        return new Response(base64EncodeUtf8(contentToEncode), { headers: finalHeaders });
     }
 
     // [Subconverter API] URL 参数优先级高于全局/Profile 设置
@@ -1589,13 +1612,13 @@ export async function handleMisubRequest(context) {
 
             Object.entries(resultHeaders).forEach(([k, v]) => responseHeaders.set(k, v));
             Object.entries(cacheHeaders).forEach(([key, value]) => responseHeaders.set(key, value));
-            if (managedTrafficInfo?.managed) {
-                // Preserve the live Subscription-Userinfo value for managed traffic accounts.
-                responseHeaders.set('Cache-Control', 'no-store, no-cache, must-revalidate');
-                responseHeaders.set('CDN-Cache-Control', 'no-store');
-                responseHeaders.set('Pragma', 'no-cache');
-                responseHeaders.set('Expires', '0');
-            }
+            const finalHeaders = managedTrafficInfo?.managed
+                ? buildManagedTrafficResponseHeaders(
+                      responseHeaders,
+                      userInfoHeader,
+                      config.UpdateInterval || 24
+                  )
+                : responseHeaders;
 
             if (!url.searchParams.has('callback_token') && !shouldSkipLogging) {
                 const clientIp =
@@ -1628,7 +1651,7 @@ export async function handleMisubRequest(context) {
                 }
             }
 
-            return new Response(finalContent || '', { headers: responseHeaders });
+            return new Response(finalContent || '', { headers: finalHeaders });
         } catch (e) {
             console.error(`[Builtin${targetFormat}] Generation failed:`, e);
         }
@@ -1647,6 +1670,13 @@ export async function handleMisubRequest(context) {
     Object.entries(cacheHeaders).forEach(([key, value]) => {
         base64Headers[key] = value;
     });
+    const finalBase64Headers = managedTrafficInfo?.managed
+        ? buildManagedTrafficResponseHeaders(
+              base64Headers,
+              userInfoHeader,
+              config.UpdateInterval || 24
+          )
+        : base64Headers;
 
-    return new Response(base64EncodeUtf8(combinedNodeList), { headers: base64Headers });
+    return new Response(base64EncodeUtf8(combinedNodeList), { headers: finalBase64Headers });
 }
