@@ -63,11 +63,13 @@ export function buildManagedTrafficResponseHeaders(
 
     if (userInfoHeader) {
         responseHeaders.set('Subscription-Userinfo', userInfoHeader);
-        const parsedInterval = Number(updateInterval);
-        const safeInterval =
-            Number.isSafeInteger(parsedInterval) && parsedInterval > 0 ? parsedInterval : 24;
-        responseHeaders.set('Profile-Update-Interval', String(safeInterval));
     }
+
+    // The refresh hint is independent of whether usage/expiry values are non-zero.
+    const parsedInterval = Number(updateInterval);
+    const safeInterval =
+        Number.isSafeInteger(parsedInterval) && parsedInterval > 0 ? parsedInterval : 24;
+    responseHeaders.set('Profile-Update-Interval', String(safeInterval));
 
     responseHeaders.set('Cache-Control', 'no-store, no-cache, must-revalidate');
     responseHeaders.set('CDN-Cache-Control', 'no-store');
