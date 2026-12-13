@@ -27,6 +27,16 @@ describe('region metadata normalization', () => {
         expect(result.region).toBe('HK');
         expect(result.regionZh).toBe('香港');
     });
+
+    it('uses localized region metadata when the cached region field is not a code', () => {
+        const result = ensureRegionInfo({
+            name: 'HK Node 01',
+            region: '其他',
+            regionZh: '香港',
+        });
+
+        expect(result.region).toBe('HK');
+    });
 });
 
 describe('applyNodeTransformPipeline filters', () => {
