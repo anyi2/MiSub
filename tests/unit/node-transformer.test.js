@@ -28,6 +28,16 @@ describe('region metadata normalization', () => {
         expect(result.regionZh).toBe('香港');
     });
 
+    it('does not add an emoji to records that already have localized region metadata', () => {
+        const result = ensureRegionInfo(
+            { name: 'Hong Kong Node 01', region: '香港', regionZh: '香港' },
+            true
+        );
+
+        expect(result.emoji).toBeUndefined();
+        expect(result.region).toBe('HK');
+    });
+
     it('uses localized region metadata when the cached region field is not a code', () => {
         const result = ensureRegionInfo({
             name: 'HK Node 01',
