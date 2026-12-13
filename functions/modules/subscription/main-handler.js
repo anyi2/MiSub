@@ -1437,16 +1437,24 @@ export async function handleMisubRequest(context) {
         }
 
         // [重要修复] 使用手动构建出的 302 响应，以确保头部是可变的 (Mutable)
+        const redirectHeaders = new Headers({
+            Location: externalUrl.toString(),
+            'Cache-Control': 'no-store, no-cache',
+            'X-MiSub-Mode': 'external-redirect-v2',
+            ...(templateSource.kind === 'builtin'
+                ? { 'X-MiSub-Template-Warning': 'external-engine-ignores-builtin-template' }
+                : {}),
+        });
+        const finalRedirectHeaders = managedTrafficInfo?.managed
+            ? buildManagedTrafficResponseHeaders(
+                  redirectHeaders,
+                  null,
+                  config.UpdateInterval || 24
+              )
+            : redirectHeaders;
         return new Response(null, {
             status: 302,
-            headers: {
-                Location: externalUrl.toString(),
-                'Cache-Control': 'no-store, no-cache',
-                'X-MiSub-Mode': 'external-redirect-v2',
-                ...(templateSource.kind === 'builtin'
-                    ? { 'X-MiSub-Template-Warning': 'external-engine-ignores-builtin-template' }
-                    : {}),
-            },
+            headers: finalRedirectHeaders,
         });
     }
 
