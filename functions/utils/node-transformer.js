@@ -289,9 +289,10 @@ export function ensureRegionInfo(record, enableEmoji = false) {
         regionZh = extractNodeRegion(record.server);
     }
 
-    const regionCode = /^[A-Za-z]{2,3}$/.test(existingRegion)
-        ? existingRegion.toUpperCase()
-        : toRegionCode(existingRegion || regionZh);
+    const regionCode =
+        [record.region, record.metadata?.region, regionZh]
+            .map((value) => toRegionCode(String(value || '').trim()))
+            .find((value) => /^[A-Z]{2,3}$/.test(value)) || toRegionCode(regionZh || existingRegion);
 
     const emoji = enableEmoji
         ? record.emoji || record.metadata?.flag || getRegionEmoji(regionZh)
