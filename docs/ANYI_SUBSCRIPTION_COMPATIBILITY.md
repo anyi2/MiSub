@@ -18,7 +18,7 @@ Managed traffic responses must be dynamic. After format/template/cache headers a
 - `Pragma: no-cache`
 - `Expires: 0`
 
-This applies to plain node exports, Base64 subscriptions, built-in format output, locally rendered Clash YAML templates, and the final Base64 fallback. It prevents a cached subscription response from preserving old traffic values. It does not force clients to refresh; each client still decides when to fetch the subscription again.
+This applies to plain node exports, Base64 subscriptions, built-in format output, locally rendered Clash YAML templates, the MiSub-generated 302 response in external-converter mode, and the final Base64 fallback. The 302 itself is marked no-store, but the third-party converter's final response is outside MiSub's control and may not carry managed metadata. It prevents MiSub responses from preserving old traffic values. It does not force clients to refresh; each client still decides when to fetch the subscription again.
 
 ## Client compatibility matrix
 
