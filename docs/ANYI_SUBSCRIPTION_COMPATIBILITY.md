@@ -9,8 +9,6 @@ For Profiles with an enabled managed traffic account, MiSub builds the standard 
 - `Subscription-Userinfo: upload=<bytes>; download=<bytes>; total=<bytes>; expire=<unix-seconds>`
 - `Profile-Update-Interval: <hours>`
 
-The renderer's `UpdateInterval` value is expressed in seconds (the same unit used by Clash profile templates). Before sending the response header, MiSub converts it to whole hours and rounds up; an unset or zero value defaults to 24 hours.
-
 The fields in `Subscription-Userinfo` are byte counts; `expire` is a Unix timestamp in seconds. A zero `total` means unlimited. A zero `expire` means no configured expiry. The parameters are separated by semicolon + space (`; `) for compatibility with clients whose parsers split on that exact pattern.
 
 Managed traffic responses must be dynamic. After format/template/cache headers are assembled, MiSub applies:
