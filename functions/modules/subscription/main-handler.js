@@ -1,7 +1,6 @@
 import { StorageFactory } from '../../storage-adapter.js';
 import {
     buildManagedTrafficResponseHeaders,
-    getProfileUpdateIntervalHoursFromSeconds,
     buildTrafficUserInfoHeader,
     getTrafficAccountForProfile,
 } from '../../services/traffic-service.js';
@@ -1299,13 +1298,13 @@ export async function handleMisubRequest(context) {
         };
         if (userInfoHeader) {
             nodeHeaders['Subscription-Userinfo'] = userInfoHeader;
-            nodeHeaders['Profile-Update-Interval'] = String(getProfileUpdateIntervalHoursFromSeconds(config.UpdateInterval));
+            nodeHeaders['Profile-Update-Interval'] = String(config.UpdateInterval || 24);
         }
         const finalNodeHeaders = managedTrafficInfo?.managed
             ? buildManagedTrafficResponseHeaders(
                   nodeHeaders,
                   userInfoHeader,
-                  getProfileUpdateIntervalHoursFromSeconds(config.UpdateInterval)
+                  config.UpdateInterval || 24
               )
             : nodeHeaders;
         // [兼容性优化] 第三方转换后端对明文列表的支持通常比 Base64 更好。
@@ -1377,7 +1376,7 @@ export async function handleMisubRequest(context) {
                         responseHeaders.set('Subscription-Userinfo', userInfoHeader);
                         responseHeaders.set(
                             'Profile-Update-Interval',
-                            String(getProfileUpdateIntervalHoursFromSeconds(config.UpdateInterval))
+                            String(config.UpdateInterval || 24)
                         );
                     }
                     Object.entries(rendered.headers || {}).forEach(([key, value]) =>
@@ -1387,7 +1386,7 @@ export async function handleMisubRequest(context) {
                         ? buildManagedTrafficResponseHeaders(
                               responseHeaders,
                               userInfoHeader,
-                              getProfileUpdateIntervalHoursFromSeconds(config.UpdateInterval)
+                              config.UpdateInterval || 24
                           )
                         : responseHeaders;
                     return new Response(rendered.content, { headers: finalHeaders });
@@ -1466,7 +1465,7 @@ export async function handleMisubRequest(context) {
         };
         if (userInfoHeader) {
             headers['Subscription-Userinfo'] = userInfoHeader;
-            headers['Profile-Update-Interval'] = String(getProfileUpdateIntervalHoursFromSeconds(config.UpdateInterval));
+            headers['Profile-Update-Interval'] = String(config.UpdateInterval || 24);
         }
         Object.entries(cacheHeaders).forEach(([key, value]) => {
             headers[key] = value;
@@ -1475,7 +1474,7 @@ export async function handleMisubRequest(context) {
             ? buildManagedTrafficResponseHeaders(
                   headers,
                   userInfoHeader,
-                  getProfileUpdateIntervalHoursFromSeconds(config.UpdateInterval)
+                  config.UpdateInterval || 24
               )
             : headers;
 
@@ -1600,7 +1599,7 @@ export async function handleMisubRequest(context) {
 
             if (userInfoHeader) {
                 responseHeaders.set('Subscription-Userinfo', userInfoHeader);
-                responseHeaders.set('Profile-Update-Interval', String(getProfileUpdateIntervalHoursFromSeconds(config.UpdateInterval)));
+                responseHeaders.set('Profile-Update-Interval', String(config.UpdateInterval || 24));
             }
 
             Object.entries(resultHeaders).forEach(([k, v]) => responseHeaders.set(k, v));
@@ -1609,7 +1608,7 @@ export async function handleMisubRequest(context) {
                 ? buildManagedTrafficResponseHeaders(
                       responseHeaders,
                       userInfoHeader,
-                      getProfileUpdateIntervalHoursFromSeconds(config.UpdateInterval)
+                      config.UpdateInterval || 24
                   )
                 : responseHeaders;
 
@@ -1658,7 +1657,7 @@ export async function handleMisubRequest(context) {
     const userInfoHeader = buildUserInfoHeaderFromSubscriptions(context, targetMisubs, currentProfile?.expiresAt, managedTrafficInfo);
     if (userInfoHeader) {
         base64Headers['Subscription-Userinfo'] = userInfoHeader;
-        base64Headers['Profile-Update-Interval'] = String(getProfileUpdateIntervalHoursFromSeconds(config.UpdateInterval));
+        base64Headers['Profile-Update-Interval'] = String(config.UpdateInterval || 24);
     }
     Object.entries(cacheHeaders).forEach(([key, value]) => {
         base64Headers[key] = value;
@@ -1667,7 +1666,7 @@ export async function handleMisubRequest(context) {
         ? buildManagedTrafficResponseHeaders(
               base64Headers,
               userInfoHeader,
-              getProfileUpdateIntervalHoursFromSeconds(config.UpdateInterval)
+              config.UpdateInterval || 24
           )
         : base64Headers;
 
